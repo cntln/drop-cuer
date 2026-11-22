@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+# files the app writes while running
+drop-cuer.xml
+drop-cuer.log
+missing-tracks.csv
+vibe-cache.json
+accuracy-set.json
+drop-params.json
+wishlist.json

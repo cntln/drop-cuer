@@ -1,0 +1,1295 @@
+#!/usr/bin/env python3
+"""
+Drop Cuer for PC.
+
+Reads a playlist straight from your Rekordbox library, finds the drops in each
+track, and writes drop-cuer.xml for Rekordbox to import. Run it and a page
+opens in your browser.
+
+    python dropcuer.py --install   one-time: install pyrekordbox, add desktop and Start menu shortcuts
+    python dropcuer.py --app       open Drop Cuer in its own window (what the shortcut runs)
+    python dropcuer.py             start and open in your normal browser
+    python dropcuer.py --check     print what it can read from Rekordbox, then exit
+    python dropcuer.py --out PATH  write the XML somewhere else
+
+Needs Python 3 and pyrekordbox:   python -m pip install pyrekordbox
+
+The Rekordbox database is only read, never written. Cues reach Rekordbox through
+its own XML import, which handles every file type safely.
+"""
+import argparse
+import datetime as _dt
+import json
+import logging
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import warnings
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from xml.sax.saxutils import quoteattr
+
+VERSION = "1.0"
+HERE = Path(__file__).resolve().parent
+APP_HTML = HERE / "app.html"
+# Not in Music or Documents: Windows "Controlled folder access" blocks Python from writing there.
+DEFAULT_OUT = Path.home() / "Drop Cuer" / "drop-cuer.xml"
+MAX_SAVE = 64 * 1024 * 1024
+DEFAULT_PORT = 8765
+PING_TIMEOUT = 180   # app mode: quit if the window hasn't checked in for this long (minimised windows check in slowly)
+BYE_GRACE = 8        # app mode: quit this long after the window closes, unless it comes back (a reload)
+STARTUP_GRACE = 90   # app mode: time allowed for the window to open
+AUDIO_TYPES = {
+    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".aif": "audio/aiff", ".aiff": "audio/aiff",
+    ".flac": "audio/flac", ".m4a": "audio/mp4", ".mp4": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg",
+}
+_BAD_XML_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+class LibError(Exception):
+    """A problem worth showing to the user as-is."""
+
+
+# --------------------------------------------------------------------------
+# Rekordbox analysis files
+# --------------------------------------------------------------------------
+def read_beatgrid(path):
+    """Beat grid from a Rekordbox ANLZ .DAT file as [(beat_in_bar, bpm*100, time_ms), ...], or None.
+
+    ANLZ files are big-endian: a PMAI header, then tagged sections. The PQTZ
+    section holds one 8-byte entry per beat (beat number, tempo x100, time in ms).
+    """
+    try:
+        data = Path(path).read_bytes()
+    except (OSError, TypeError):
+        return None
+    if len(data) < 12 or data[:4] != b"PMAI":
+        return None
+    p = struct.unpack_from(">I", data, 4)[0]
+    while p + 12 <= len(data):
+        tag, len_header, len_tag = struct.unpack_from(">4sII", data, p)
+        if len_tag < 12:
+            break
+        if tag == b"PQTZ" and p + 24 <= len(data):
+            n = struct.unpack_from(">I", data, p + 20)[0]
+            base = p + len_header
+            n = min(n, max(0, (len(data) - base) // 8))
+            beats = [struct.unpack_from(">HHI", data, base + 8 * i) for i in range(n)]
+            return beats or None
+        p += len_tag
+    return None
+
+
+# --------------------------------------------------------------------------
+# Rekordbox XML for one playlist (the page reads this, then writes the import file)
+# --------------------------------------------------------------------------
+def location_url(path):
+    p = str(path).replace("\\", "/")
+    if not p.startswith("/"):
+        p = "/" + p  # C:/Music/x.mp3 -> /C:/Music/x.mp3
+    return "file://localhost" + urllib.parse.quote(p, safe="/:")
+
+
+def kind_to_num(kind, skip4):
+    """Rekordbox database cue Kind -> XML POSITION_MARK Num (-1 memory cue, 0 = hot cue A)."""
+    if kind <= 0:
+        return -1
+    if skip4 and kind >= 5:
+        return kind - 2
+    return kind - 1
+
+
+def _clean(s):
+    return _BAD_XML_CHARS.sub("", str(s if s is not None else ""))
+
+
+def _attrs(d):
+    return " ".join(f"{k}={quoteattr(_clean(v))}" for k, v in d.items())
+
+
+def build_playlist_xml(name, tracks, skip4=False):
+    out = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<DJ_PLAYLISTS Version="1.0.0">',
+        '  <PRODUCT Name="rekordbox" Version="7" Company="AlphaTheta"/>',
+        f'  <COLLECTION Entries="{len(tracks)}">',
+    ]
+    for t in tracks:
+        a = {
+            "TrackID": t["id"], "Name": t.get("title", ""), "Artist": t.get("artist", ""), "Genre": t.get("genre", ""),
+            "Size": str(int(t.get("size") or 0)), "TotalTime": str(int(round(t.get("length") or 0))),
+            "AverageBpm": f'{float(t.get("bpm") or 0):.2f}', "DateAdded": t.get("added") or "",
+            "Location": location_url(t.get("path") or ""),
+        }
+        if t.get("bitrate"):
+            a["BitRate"] = str(int(t["bitrate"]))
+        out.append(f"    <TRACK {_attrs(a)}>")
+        last = None
+        for beat_no, tempo, ms in t.get("beats") or []:
+            if tempo > 0 and tempo != last:
+                battito = beat_no if 1 <= beat_no <= 4 else 1
+                out.append(f'      <TEMPO Inizio="{ms / 1000:.3f}" Bpm="{tempo / 100:.2f}" Metro="4/4" Battito="{battito}"/>')
+                last = tempo
+        for c in t.get("cues") or []:
+            loop = c.get("out_ms") is not None and c["out_ms"] > c["in_ms"]
+            m = {"Name": c.get("comment") or "", "Type": "4" if loop else "0", "Start": f'{c["in_ms"] / 1000:.3f}'}
+            if loop:
+                m["End"] = f'{c["out_ms"] / 1000:.3f}'
+            m["Num"] = str(kind_to_num(int(c.get("kind") or 0), skip4))
+            out.append(f"      <POSITION_MARK {_attrs(m)}/>")
+        out.append("    </TRACK>")
+    out += [
+        "  </COLLECTION>",
+        "  <PLAYLISTS>",
+        '    <NODE Type="0" Name="ROOT" Count="1">',
+        f'      <NODE {_attrs({"Name": name, "Type": "1", "KeyType": "0", "Entries": str(len(tracks))})}>',
+    ]
+    out += [f'        <TRACK Key={quoteattr(_clean(t["id"]))}/>' for t in tracks]
+    out += ["      </NODE>", "    </NODE>", "  </PLAYLISTS>", "</DJ_PLAYLISTS>", ""]
+    return "\n".join(out)
+
+
+# --------------------------------------------------------------------------
+# Library access
+# --------------------------------------------------------------------------
+def _int(v, default=0):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _ts(v):
+    if v is None:
+        return 0.0
+    if hasattr(v, "timestamp"):
+        try:
+            return float(v.timestamp())
+        except (OverflowError, OSError, ValueError):
+            return 0.0
+    try:
+        return _dt.datetime.fromisoformat(str(v).strip().replace(" ", "T")[:19]).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _date(v):
+    if v is None:
+        return ""
+    if hasattr(v, "strftime"):
+        return v.strftime("%Y-%m-%d")
+    return str(v)[:10]
+
+
+def _key_name(c):
+    """The track's key as Rekordbox shows it (e.g. Am, F#, 8A)."""
+    try:
+        k = getattr(c, "Key", None)
+        for attr in ("ScaleName", "Name"):
+            v = getattr(k, attr, None) if k is not None else None
+            if v:
+                return str(v)
+    except Exception:
+        pass
+    try:
+        return str(getattr(c, "KeyName", "") or "")
+    except Exception:
+        return ""
+
+
+def _rel_name(obj, rel):
+    try:
+        r = getattr(obj, rel, None)
+        if r is not None and getattr(r, "Name", None):
+            return str(r.Name)
+    except Exception:
+        pass
+    try:
+        return str(getattr(obj, rel + "Name", "") or "")
+    except Exception:
+        return ""
+
+
+class Library:
+    """Turns a list of track dicts into the playlist XML the page reads, and remembers file paths for playback."""
+
+    def __init__(self):
+        self.paths = {}
+        self.lock = threading.Lock()
+        self.info = {}
+        self.skip4 = None
+
+    def finish(self, name, tracks, skip4=False):
+        missing, nogrid = [], []
+        for t in tracks:
+            p = t.get("path") or ""
+            if p and os.path.isfile(p):
+                self.paths[t["id"]] = p
+                if not t.get("size"):
+                    try:
+                        t["size"] = os.path.getsize(p)
+                    except OSError:
+                        pass
+            else:
+                missing.append({"id": t["id"], "path": p})
+            if not t.get("beats"):
+                nogrid.append(t["id"])
+        return {"name": name, "xml": build_playlist_xml(name, tracks, skip4), "missing": missing, "nogrid": nogrid}
+
+
+class RekordboxLibrary(Library):
+    """Reads master.db through pyrekordbox. Read-only: nothing is ever committed."""
+
+    def open(self):
+        try:
+            import pyrekordbox
+        except ImportError:
+            raise LibError("pyrekordbox isn’t installed. Run:  python -m pip install pyrekordbox")
+        DB = getattr(pyrekordbox, "MasterDatabase", None) or getattr(pyrekordbox, "Rekordbox6Database", None)
+        if DB is None:
+            raise LibError("This pyrekordbox version can’t read the Rekordbox database. Run:  python -m pip install -U pyrekordbox")
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                db = DB()
+        except Exception as e:
+            raise LibError(
+                f"Couldn’t open the Rekordbox library ({type(e).__name__}: {e}). "
+                "Check Rekordbox 6 or 7 is installed and has been opened at least once, "
+                "and update pyrekordbox:  python -m pip install -U pyrekordbox"
+            )
+        self.info["pyrekordbox"] = getattr(pyrekordbox, "__version__", "?")
+        return db
+
+    @staticmethod
+    def close(db):
+        try:
+            db.close()
+        except Exception:
+            pass
+
+    def playlists(self):
+        with self.lock:
+            db = self.open()
+            try:
+                pls = list(db.get_playlist())
+                by_id = {str(p.ID): p for p in pls}
+                res = []
+                for p in pls:
+                    attr = _int(getattr(p, "Attribute", 0))
+                    if attr == 1:  # folder
+                        continue
+                    count = None
+                    try:
+                        count = db.get_playlist_contents(p).count() if attr == 4 else len(p.Songs)
+                    except Exception:
+                        pass
+                    res.append({
+                        "id": str(p.ID), "name": str(p.Name or ""), "path": playlist_path(p, by_id),
+                        "count": count, "smart": attr == 4, "created": _ts(getattr(p, "created_at", None)),
+                    })
+                res.sort(key=lambda x: x["created"], reverse=True)
+                return res
+            finally:
+                self.close(db)
+
+    def playlist(self, pid):
+        with self.lock:
+            db = self.open()
+            try:
+                p = next((x for x in db.get_playlist() if str(x.ID) == str(pid)), None)
+                if p is None:
+                    raise LibError("That playlist isn’t in Rekordbox any more. Press Reload.")
+                if self.skip4 is None:
+                    self.skip4 = detect_skip4(db)
+                tracks = [content_to_track(db, c) for c in playlist_contents(db, p)]
+                return self.finish(str(p.Name or "batch"), tracks, self.skip4)
+            finally:
+                self.close(db)
+
+
+# --------------------------------------------------------------------------
+# Library health: missing files and where they might be now
+# --------------------------------------------------------------------------
+AUDIO_EXTS = set(AUDIO_TYPES) | {".alac", ".aifc", ".wma"}
+SKIP_DIRS = {"windows", "program files", "program files (x86)", "programdata", "$recycle.bin", "system volume information",
+             "appdata", "node_modules", "library", "applications", "system", "private", "proc", "dev", "sys", "usr", "bin",
+             "sbin", "etc", "var", "tmp", "boot", "snap", "recovery", "msocache", "pioneer", "rekordbox"}
+SCAN_BUDGET_S = 180
+SCAN_FILE_CAP = 2_000_000
+_STREAM_RE = re.compile(r"^[a-z][a-z0-9+.-]{2,}:", re.I)  # tidal:, soundcloud:, beatport: ... (not C:)
+
+
+def _norm(p):
+    return os.path.normcase(os.path.normpath(p)) if p else ""
+
+
+def _drive(p):
+    d = os.path.splitdrive(p)[0]
+    if d:
+        return d + os.sep
+    parts = Path(p).parts
+    if len(parts) > 2 and parts[1] in ("Volumes", "media", "mnt"):
+        return str(Path(*parts[:3]))
+    return os.sep
+
+
+def _location(p):
+    """A readable group for a path: the drive plus its first folder, e.g. E:\\Music."""
+    parts = Path(p).parts
+    d = _drive(p)
+    n = len(Path(d).parts)
+    return str(Path(*parts[: n + 1])) if len(parts) > n + 1 else d
+
+
+def library_snapshot(db):
+    contents = list(db.get_content())
+    pl_names = {}
+    try:
+        pls = list(db.get_playlist())
+        by_id = {str(p.ID): p for p in pls}
+        for p in pls:
+            if _int(getattr(p, "Attribute", 0)) != 0:
+                continue
+            name = playlist_path(p, by_id)
+            for sp in getattr(p, "Songs", []) or []:
+                cid = getattr(sp, "ContentID", None)
+                if cid is None and getattr(sp, "Content", None) is not None:
+                    cid = sp.Content.ID
+                if cid is not None:
+                    pl_names.setdefault(str(cid), []).append(name)
+    except Exception:
+        logging.exception("Reading playlists for library health failed")
+    cue_count = {}
+    try:
+        for q in db.get_cue():
+            k = str(getattr(q, "ContentID", ""))
+            cue_count[k] = cue_count.get(k, 0) + 1
+    except Exception:
+        logging.exception("Reading cues for library health failed")
+    out = []
+    for c in contents:
+        cid = str(c.ID)
+        out.append({
+            "id": cid, "title": str(getattr(c, "Title", "") or ""), "artist": _rel_name(c, "Artist"),
+            "path": str(getattr(c, "FolderPath", "") or ""), "size": _int(getattr(c, "FileSize", 0)),
+            "added": _date(getattr(c, "DateCreated", None) or getattr(c, "created_at", None)),
+            "playlists": sorted(set(pl_names.get(cid, []))), "cues": cue_count.get(cid, 0),
+        })
+    return out
+
+
+def default_search_roots(existing_paths, missing_paths):
+    roots = set()
+    home = Path.home()
+    for sub in ("Music", "Downloads", "Desktop", "Documents"):
+        if (home / sub).is_dir():
+            roots.add(str(home / sub))
+    # where your library lives now: the first two folders of every track that's still there
+    for p in existing_paths:
+        parts = Path(p).parts
+        n = len(Path(_drive(p)).parts)
+        if len(parts) > n + 1:
+            roots.add(str(Path(*parts[: n + 2])) if len(parts) > n + 2 else str(Path(*parts[: n + 1])))
+    # the nearest folder that still exists above each missing file
+    for p in missing_paths:
+        d = Path(p).parent
+        while d != d.parent and not d.is_dir():
+            d = d.parent
+        if d != d.parent and str(d) != str(home) and len(d.parts) > 1:
+            roots.add(str(d))
+    # every connected drive other than the system drive
+    if os.name == "nt":
+        sysd = (os.environ.get("SystemDrive", "C:") + "\\").upper()
+        for letter in "DEFGHIJKLMNOPQRSTUVWXYZ":
+            d = letter + ":\\"
+            if d.upper() != sysd and os.path.isdir(d):
+                roots.add(d)
+    else:
+        for base in ("/Volumes", "/media", "/mnt"):
+            try:
+                for e in os.scandir(base):
+                    if e.is_dir() and e.name != "Macintosh HD":
+                        roots.add(e.path)
+            except OSError:
+                pass
+    # drop roots that sit inside another root
+    keep = []
+    for r in sorted(roots, key=lambda x: len(_norm(x))):
+        nr = _norm(r)
+        if not any(nr == _norm(k) or nr.startswith(_norm(k).rstrip(os.sep) + os.sep) for k in keep):
+            keep.append(r)
+    return keep
+
+
+class HealthScan:
+    """Background job: check every track's file, then look for missing ones by filename."""
+
+    def __init__(self, lib):
+        self.lib = lib
+        self.lock = threading.Lock()
+        self.state = {"status": "idle"}
+
+    def status(self):
+        with self.lock:
+            return dict(self.state)
+
+    def _set(self, **kw):
+        with self.lock:
+            self.state.update(kw)
+
+    def start(self, extra_roots=()):
+        with self.lock:
+            if self.state.get("status") == "running":
+                return False
+            self.state = {"status": "running", "phase": "Reading your Rekordbox library…", "started": time.time()}
+        threading.Thread(target=self._run, args=(list(extra_roots),), daemon=True).start()
+        return True
+
+    def _run(self, extra_roots):
+        try:
+            self._set(result=self.scan(extra_roots), status="done", phase="", finished=time.time())
+        except LibError as e:
+            self._set(status="error", error=str(e))
+        except Exception as e:
+            logging.exception("Library health scan failed")
+            self._set(status="error", error=f"{type(e).__name__}: {e}")
+
+    def scan(self, extra_roots):
+        with self.lib.lock:
+            db = self.lib.open()
+            try:
+                tracks = library_snapshot(db)
+            finally:
+                self.lib.close(db)
+        self._set(phase=f"Checking {len(tracks):,} files…")
+        missing, existing, streaming = [], [], 0
+        for t in tracks:
+            p = t["path"]
+            if not p:
+                continue
+            if _STREAM_RE.match(p) and not os.path.splitdrive(p)[0]:
+                streaming += 1
+                continue
+            (existing if os.path.isfile(p) else missing).append(t)
+        roots = default_search_roots([t["path"] for t in existing], [t["path"] for t in missing])
+        for r in extra_roots:
+            if r and os.path.isdir(r) and _norm(r) not in {_norm(x) for x in roots}:
+                roots.append(r)
+        found_index, scanned, truncated = {}, 0, False
+        if missing:
+            wanted = {Path(t["path"]).name.lower() for t in missing}
+            t0 = time.time()
+            stack = list(roots)
+            seen = set()
+            while stack:
+                d = stack.pop()
+                nd = _norm(d)
+                if nd in seen:
+                    continue
+                seen.add(nd)
+                try:
+                    it = os.scandir(d)
+                except OSError:
+                    continue
+                with it:
+                    for e in it:
+                        try:
+                            if e.is_dir(follow_symlinks=False):
+                                n = e.name.lower()
+                                if not n.startswith((".", "$")) and n not in SKIP_DIRS:
+                                    stack.append(e.path)
+                            elif e.name.lower() in wanted:
+                                found_index.setdefault(e.name.lower(), []).append(e.path)
+                            scanned += 1
+                        except OSError:
+                            continue
+                if scanned % 2000 < 50:
+                    self._set(phase=f"Looking for {len(missing):,} missing files · {scanned:,} files checked…")
+                if time.time() - t0 > SCAN_BUDGET_S or scanned > SCAN_FILE_CAP:
+                    truncated = True
+                    break
+        # match each missing track to a file with the same name; same size means it's almost certainly the same file
+        out_missing = []
+        for t in missing:
+            p = t["path"]
+            cands = found_index.get(Path(p).name.lower(), [])
+            match, exact = None, False
+            for c in cands:
+                try:
+                    if t["size"] and os.path.getsize(c) == t["size"]:
+                        match, exact = c, True
+                        break
+                except OSError:
+                    pass
+            if not match and cands:
+                match = cands[0]
+            drv = _drive(p)
+            if not os.path.isdir(drv):
+                reason = "drive"
+            elif not os.path.isdir(os.path.dirname(p)):
+                reason = "folder"
+            else:
+                reason = "file"
+            out_missing.append(dict(t, location=_location(p), reason=reason, drive=drv,
+                                    match=match, exact=exact, matches=len(cands)))
+        return {
+            "total": len(tracks), "ok": len(existing), "streaming": streaming, "missing": out_missing,
+            "roots": roots, "scanned": scanned, "truncated": truncated,
+        }
+
+
+# --------------------------------------------------------------------------
+# Whole library: tracks, play history, saved vibe scores
+# --------------------------------------------------------------------------
+def _hist_date(h):
+    d = getattr(h, "DateCreated", None) or getattr(h, "created_at", None)
+    return _date(d)
+
+
+def read_history(db):
+    """Rekordbox's play history: one entry per set, oldest first, with the tracks in play order."""
+    sessions = []
+    try:
+        hs = list(db.get_history())
+    except Exception:
+        logging.exception("Reading play history failed")
+        return sessions
+    songs = {}
+    try:
+        for sh in db.get_history_songs():
+            songs.setdefault(str(getattr(sh, "HistoryID", "")), []).append((_int(getattr(sh, "TrackNo", 0)), str(getattr(sh, "ContentID", ""))))
+    except Exception:
+        logging.exception("Reading play history tracks failed")
+    for hst in hs:
+        if _int(getattr(hst, "Attribute", 0)) == 1:  # year / month folders
+            continue
+        tracks = [cid for _, cid in sorted(songs.get(str(hst.ID), []))]
+        if not tracks:
+            continue
+        sessions.append({"id": str(hst.ID), "name": str(getattr(hst, "Name", "") or ""), "date": _hist_date(hst), "tracks": tracks})
+    sessions.sort(key=lambda x: (x["date"], x["name"]))
+    return sessions
+
+
+class VibeCache:
+    """Vibe measurements per track, kept next to the XML so the library is only scored once."""
+
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.Lock()
+        self.items = None
+        self.labels = {}
+
+    def load(self):
+        with self.lock:
+            if self.items is None:
+                try:
+                    data = json.loads(self.path.read_text(encoding="utf-8"))
+                    self.items, self.labels = data.get("items", {}), data.get("labels", {})
+                except (OSError, ValueError):
+                    self.items, self.labels = {}, {}
+            return self.items
+
+    def set_label(self, cid, label):
+        self.load()
+        with self.lock:
+            if label in ("chill", "heavy"):
+                self.labels[str(cid)] = label
+            else:
+                self.labels.pop(str(cid), None)
+        return self.merge({})
+
+    def merge(self, items):
+        self.load()
+        with self.lock:
+            for k, v in items.items():
+                if isinstance(v, dict):
+                    self.items[str(k)] = v
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = self.path.with_name(self.path.name + ".tmp")
+                tmp.write_text(json.dumps({"version": 1, "items": self.items, "labels": self.labels}, separators=(",", ":")), encoding="utf-8")
+                os.replace(tmp, self.path)
+            except OSError:
+                logging.exception("Saving vibe cache failed")
+            return len(self.items)
+
+    def clear(self):
+        with self.lock:
+            self.items = {}
+            self.labels = {}
+            try:
+                self.path.unlink()
+            except OSError:
+                pass
+
+
+def library_overview(lib, cache):
+    # Artist and genre are looked up through the database, so read everything before it's closed.
+    with lib.lock:
+        db = lib.open()
+        try:
+            contents = []
+            for c in db.get_content():
+                bpm = _num(getattr(c, "BPM", 0)) or 0.0
+                contents.append({
+                    "id": str(c.ID), "path": str(getattr(c, "FolderPath", "") or ""), "title": str(getattr(c, "Title", "") or ""),
+                    "artist": _rel_name(c, "Artist"), "genre": _rel_name(c, "Genre"), "bpm": bpm / 100.0 if bpm > 1000 else bpm,
+                    "key": _key_name(c), "size": _int(getattr(c, "FileSize", 0)), "dbPlays": _int(getattr(c, "DJPlayCount", 0)),
+                    "added": _date(getattr(c, "DateCreated", None) or getattr(c, "created_at", None)),
+                })
+            history = read_history(db)
+        finally:
+            lib.close(db)
+    plays, last = {}, {}
+    for h in history:
+        for cid in h["tracks"]:
+            plays[cid] = plays.get(cid, 0) + 1
+            if h["date"] > last.get(cid, ""):
+                last[cid] = h["date"]
+    cached = cache.load()
+    tracks = []
+    for c in contents:
+        cid, path, size = c["id"], c["path"], c["size"]
+        if not path or (_STREAM_RE.match(path) and not os.path.splitdrive(path)[0]):
+            continue
+        exists = os.path.isfile(path)
+        if exists:
+            lib.paths[cid] = path
+        v = cached.get(cid)
+        tracks.append({
+            "id": cid, "title": c["title"] or Path(path).stem, "artist": c["artist"], "genre": c["genre"],
+            "bpm": round(c["bpm"], 2), "key": c["key"], "size": size, "exists": exists, "added": c["added"],
+            "plays": plays.get(cid, 0), "dbPlays": c["dbPlays"], "last": last.get(cid, ""),
+            "vf": v if (v and (not size or v.get("size") == size)) else None,
+        })
+    return {"tracks": tracks, "history": history, "labels": dict(cache.labels)}
+
+
+def cue_candidates(lib):
+    """Tracks you've cued yourself: every cue position per track, for checking drop detection against."""
+    with lib.lock:
+        db = lib.open()
+        try:
+            cues, mem = {}, {}
+            for q in db.get_cue():
+                ms = _num(getattr(q, "InMsec", None))
+                if ms is None or ms < 0:
+                    continue
+                cid = str(getattr(q, "ContentID", ""))
+                cues.setdefault(cid, []).append(round(ms / 1000.0, 3))
+                if _int(getattr(q, "Kind", 0)) == 0:  # memory cue (hot cues are Kind 1-8)
+                    mem.setdefault(cid, []).append(round(ms / 1000.0, 3))
+            out = []
+            for c in db.get_content():
+                cid = str(c.ID)
+                times = sorted(set(cues.get(cid, [])))
+                if len(times) < 2:
+                    continue
+                path = str(getattr(c, "FolderPath", "") or "")
+                if not path or not os.path.isfile(path):
+                    continue
+                bpm = _num(getattr(c, "BPM", 0)) or 0.0
+                out.append({"id": cid, "title": str(getattr(c, "Title", "") or Path(path).stem), "artist": _rel_name(c, "Artist"),
+                            "genre": _rel_name(c, "Genre"), "bpm": bpm / 100.0 if bpm > 1000 else bpm, "cues": times,
+                            "mem": sorted(set(mem.get(cid, [])))})
+                lib.paths[cid] = path
+        finally:
+            lib.close(db)
+    return {"tracks": out}
+
+
+def track_xml(lib, cid):
+    with lib.lock:
+        db = lib.open()
+        try:
+            c = None
+            try:
+                res = db.get_content(ID=cid)  # pyrekordbox returns the track itself when asked by ID
+                c = res if hasattr(res, "ID") else next(iter(res or []), None)
+            except Exception:
+                c = next((x for x in db.get_content() if str(x.ID) == str(cid)), None)
+            if c is None:
+                raise LibError("That track isn’t in Rekordbox any more.")
+            if lib.skip4 is None:
+                lib.skip4 = detect_skip4(db)
+            t = content_to_track(db, c)
+        finally:
+            lib.close(db)
+    return lib.finish("track", [t], lib.skip4)
+
+
+def tracks_xml(lib, ids, name):
+    """Several tracks as one Cue batch playlist (used to fix cues from the Accuracy page)."""
+    want = [str(i) for i in ids]
+    with lib.lock:
+        db = lib.open()
+        try:
+            if lib.skip4 is None:
+                lib.skip4 = detect_skip4(db)
+            by_id = {}
+            for i in want:
+                c = None
+                try:
+                    res = db.get_content(ID=i)
+                    c = res if hasattr(res, "ID") else next(iter(res or []), None)
+                except Exception:
+                    c = None
+                if c is not None:
+                    by_id[i] = c
+            if len(by_id) < len(want):
+                rest = set(want) - set(by_id)
+                for c in db.get_content():
+                    if str(c.ID) in rest:
+                        by_id[str(c.ID)] = c
+            tracks = [content_to_track(db, by_id[i]) for i in want if i in by_id]
+        finally:
+            lib.close(db)
+    if not tracks:
+        raise LibError("None of those tracks are in Rekordbox any more.")
+    return lib.finish(name, tracks, lib.skip4)
+
+
+def ids_playlist_xml(lib, name, ids):
+    """A playlist file for Import Playlist: tracks are listed with their location only, so nothing about them changes."""
+    with lib.lock:
+        db = lib.open()
+        try:
+            by_id = {}
+            for c in db.get_content():
+                by_id[str(c.ID)] = c
+            tracks = []
+            for i in ids:
+                c = by_id.get(str(i))
+                if c is None:
+                    continue
+                tracks.append({"id": str(c.ID), "title": str(getattr(c, "Title", "") or ""), "artist": _rel_name(c, "Artist"),
+                               "genre": _rel_name(c, "Genre"), "path": str(getattr(c, "FolderPath", "") or ""),
+                               "size": _int(getattr(c, "FileSize", 0)), "length": _num(getattr(c, "Length", 0)) or 0,
+                               "bpm": 0, "added": "", "beats": None, "cues": []})
+        finally:
+            lib.close(db)
+    return build_playlist_xml(name, tracks), len(tracks)
+
+
+def playlist_path(p, by_id):
+    parts, cur, seen = [str(p.Name or "")], p, set()
+    while True:
+        pid = str(getattr(cur, "ParentID", "root") or "root")
+        if pid in ("root", "") or pid in seen or pid not in by_id:
+            break
+        seen.add(pid)
+        cur = by_id[pid]
+        parts.append(str(cur.Name or ""))
+    return " / ".join(reversed(parts))
+
+
+def playlist_contents(db, p):
+    if _int(getattr(p, "Attribute", 0)) != 4:
+        try:
+            songs = sorted(p.Songs, key=lambda s: _int(getattr(s, "TrackNo", 0)))
+            return [s.Content for s in songs if getattr(s, "Content", None) is not None]
+        except Exception:
+            pass
+    return list(db.get_playlist_contents(p))
+
+
+def content_to_track(db, c):
+    beats = None
+    try:
+        ap = db.get_anlz_path(c, "DAT")
+        if ap:
+            beats = read_beatgrid(str(ap))
+    except Exception:
+        pass
+    cues = []
+    try:
+        try:
+            rows = list(db.get_cue(ContentID=c.ID))
+        except Exception:
+            rows = list(getattr(c, "Cues", []) or [])
+        for q in rows:
+            in_ms = _num(getattr(q, "InMsec", None))
+            if in_ms is None or in_ms < 0:
+                continue
+            out_ms = _num(getattr(q, "OutMsec", None))
+            cues.append({
+                "kind": _int(getattr(q, "Kind", 0)), "in_ms": in_ms,
+                "out_ms": out_ms if out_ms and out_ms > 0 else None,
+                "comment": str(getattr(q, "Comment", "") or ""),
+            })
+    except Exception:
+        pass
+    bpm = _num(getattr(c, "BPM", 0)) or 0.0
+    if bpm > 1000:  # stored as BPM x 100
+        bpm /= 100.0
+    return {
+        "id": str(c.ID), "title": str(getattr(c, "Title", "") or ""),
+        "artist": _rel_name(c, "Artist"), "genre": _rel_name(c, "Genre"),
+        "path": str(getattr(c, "FolderPath", "") or ""), "size": _int(getattr(c, "FileSize", 0)),
+        "length": _num(getattr(c, "Length", 0)) or 0, "bpm": bpm,
+        "added": _date(getattr(c, "DateCreated", None) or getattr(c, "created_at", None)),
+        "beats": beats, "cues": cues, "bitrate": _int(getattr(c, "BitRate", 0)),
+    }
+
+
+def detect_skip4(db):
+    """Work out how this library numbers hot cues in the database.
+
+    Memory cues are Kind 0 and hot cues count up from 1, but whether hot cue D is
+    Kind 4 or 5 isn't documented. Looking at which Kind values your existing
+    cues use settles it.
+    """
+    try:
+        q = db.get_cue()
+        try:
+            ent = q.column_descriptions[0]["entity"]
+            kinds = {_int(k) for (k,) in q.with_entities(ent.Kind).distinct()}
+        except Exception:
+            kinds = {_int(getattr(x, "Kind", 0)) for x in q}
+    except Exception:
+        return False
+    if 4 in kinds:
+        return False
+    return bool(kinds & {5, 6, 7, 8, 9})
+
+
+# --------------------------------------------------------------------------
+# Local web server (127.0.0.1 only)
+# --------------------------------------------------------------------------
+def make_handler(lib, out_path, dog=None, health=None, cache=None):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "DropCuer/" + VERSION
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *args):
+            pass
+
+        def host_ok(self):
+            host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+            return host in ("127.0.0.1", "localhost")
+
+        def send(self, code, body, ctype="application/json; charset=utf-8"):
+            if isinstance(body, str):
+                body = body.encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def json(self, code, obj):
+            self.send(code, json.dumps(obj))
+
+        def do_GET(self):
+            if not self.host_ok():
+                return self.json(403, {"error": "Forbidden"})
+            path = urllib.parse.urlsplit(self.path).path
+            if dog:
+                dog.ping()  # any request from the window means it's still open
+            try:
+                if path in ("/", "/index.html"):
+                    return self.send(200, APP_HTML.read_bytes(), "text/html; charset=utf-8")
+                if path == "/api/ping":
+                    if dog:
+                        dog.ping()
+                    return self.json(200, {"app": "drop-cuer", "version": VERSION})
+                if path == "/api/info":
+                    return self.json(200, {"out": str(out_path), "version": VERSION})
+                if path == "/api/playlists":
+                    return self.json(200, {"playlists": lib.playlists()})
+                if path.startswith("/api/playlist/"):
+                    return self.json(200, lib.playlist(urllib.parse.unquote(path[len("/api/playlist/"):])))
+                if path == "/api/health":
+                    return self.json(200, health.status())
+                if path == "/api/library":
+                    return self.json(200, library_overview(lib, cache))
+                if path == "/api/cue-candidates":
+                    return self.json(200, cue_candidates(lib))
+                if path.startswith("/api/kv/"):
+                    key = re.sub(r"[^a-z0-9-]", "", path[len("/api/kv/"):].lower())[:40]
+                    f = out_path.with_name(key + ".json")
+                    try:
+                        return self.send(200, f.read_bytes())
+                    except OSError:
+                        return self.json(200, None)
+                if path.startswith("/api/track/"):
+                    return self.json(200, track_xml(lib, urllib.parse.unquote(path[len("/api/track/"):])))
+                if path.startswith("/api/audio/"):
+                    return self.audio(urllib.parse.unquote(path[len("/api/audio/"):]))
+                return self.json(404, {"error": "Not found"})
+            except LibError as e:
+                return self.json(500, {"error": str(e)})
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                return None
+            except Exception as e:
+                logging.exception("Request failed: %s", path)
+                return self.json(500, {"error": f"{type(e).__name__}: {e}"})
+
+        def audio(self, tid):
+            p = lib.paths.get(tid)
+            if not p or not os.path.isfile(p):
+                return self.json(404, {"error": "File not found on disk."})
+            self.send_response(200)
+            self.send_header("Content-Type", AUDIO_TYPES.get(Path(p).suffix.lower(), "application/octet-stream"))
+            self.send_header("Content-Length", str(os.path.getsize(p)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            with open(p, "rb") as f:
+                while True:
+                    chunk = f.read(1 << 20)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+            return None
+
+        def do_POST(self):
+            try:
+                return self._post()
+            except LibError as e:
+                return self.json(500, {"error": str(e)})
+            except ValueError:
+                return self.json(400, {"error": "Couldn’t read that request."})
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                return None
+            except Exception as e:
+                logging.exception("Request failed: %s", self.path)
+                return self.json(500, {"error": f"{type(e).__name__}: {e}"})
+
+        def _post(self):
+            if self.host_ok() and urllib.parse.urlsplit(self.path).path == "/api/bye":
+                n = _int(self.headers.get("Content-Length"))
+                if 0 < n < 4096:
+                    self.rfile.read(n)
+                if dog:
+                    dog.bye()
+                return self.send(204, b"", "text/plain")
+            # The custom header means another website can't post here without a CORS preflight, which we never answer.
+            if not self.host_ok() or self.headers.get("X-Drop-Cuer") != "1":
+                return self.json(403, {"error": "Forbidden"})
+            route = urllib.parse.urlsplit(self.path).path
+            if route == "/api/health/start":
+                n = _int(self.headers.get("Content-Length"))
+                body = json.loads(self.rfile.read(n).decode("utf-8") or "{}") if 0 < n < 65536 else {}
+                folders = [str(f) for f in (body.get("folders") or []) if isinstance(f, str)][:20]
+                bad = [f for f in folders if not os.path.isdir(f)]
+                if bad:
+                    return self.json(400, {"error": f"Folder not found: {bad[0]}"})
+                health.start(folders)
+                return self.json(200, health.status())
+            if route == "/api/vibe-cache":
+                n = _int(self.headers.get("Content-Length"))
+                if n <= 0 or n > MAX_SAVE:
+                    return self.json(413, {"error": "Unexpected size."})
+                body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+                if body.get("clear"):
+                    cache.clear()
+                    return self.json(200, {"count": 0})
+                if "label" in body:
+                    cache.set_label(str(body.get("id", "")), body.get("label"))
+                    return self.json(200, {"labels": dict(cache.labels)})
+                if body.get("resetLabels"):
+                    cache.load(); cache.labels = {}; cache.merge({})
+                    return self.json(200, {"labels": {}})
+                return self.json(200, {"count": cache.merge(body.get("items") or {})})
+            if route.startswith("/api/kv/"):
+                key = re.sub(r"[^a-z0-9-]", "", route[len("/api/kv/"):].lower())[:40]
+                n = _int(self.headers.get("Content-Length"))
+                if not key or n <= 0 or n > MAX_SAVE:
+                    return self.json(400, {"error": "Bad request."})
+                data = self.rfile.read(n)
+                json.loads(data.decode("utf-8"))  # must be JSON
+                f = out_path.with_name(key + ".json")
+                f.parent.mkdir(parents=True, exist_ok=True)
+                tmp = f.with_name(f.name + ".tmp"); tmp.write_bytes(data); os.replace(tmp, f)
+                return self.json(200, {"ok": True})
+            if route == "/api/tracks":
+                n = _int(self.headers.get("Content-Length"))
+                body = json.loads(self.rfile.read(n).decode("utf-8") or "{}") if 0 < n < MAX_SAVE else {}
+                ids = [str(i) for i in (body.get("ids") or [])][:1000]
+                if not ids:
+                    return self.json(400, {"error": "No tracks picked."})
+                try:
+                    return self.json(200, tracks_xml(lib, ids, str(body.get("name") or "Cue fixes")[:120]))
+                except LibError as e:
+                    return self.json(500, {"error": str(e)})
+            if route == "/api/save-playlist":
+                n = _int(self.headers.get("Content-Length"))
+                body = json.loads(self.rfile.read(n).decode("utf-8") or "{}") if 0 < n < MAX_SAVE else {}
+                ids = [str(i) for i in (body.get("ids") or [])][:5000]
+                name = str(body.get("name") or "Drop Cuer")[:120]
+                if not ids:
+                    return self.json(400, {"error": "No tracks to save."})
+                xml, count = ids_playlist_xml(lib, name, ids)
+                try:
+                    out_path.parent.mkdir(parents=True, exist_ok=True)
+                    tmp = out_path.with_name(out_path.name + ".tmp")
+                    tmp.write_text(xml, encoding="utf-8")
+                    os.replace(tmp, out_path)
+                except OSError as e:
+                    return self.json(500, {"error": f"Couldn’t write {out_path}: {e}"})
+                return self.json(200, {"path": str(out_path), "count": count})
+            if route == "/api/health/export":
+                n = _int(self.headers.get("Content-Length"))
+                if n <= 0 or n > MAX_SAVE:
+                    return self.json(413, {"error": "Unexpected file size."})
+                data = self.rfile.read(n)
+                dest = out_path.with_name("missing-tracks.csv")
+                try:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(b"\xef\xbb\xbf" + data)  # BOM so Excel reads accents correctly
+                except OSError as e:
+                    return self.json(500, {"error": f"Couldn’t write {dest}: {e}"})
+                return self.json(200, {"path": str(dest)})
+            if route != "/api/save":
+                return self.json(404, {"error": "Not found"})
+            n = _int(self.headers.get("Content-Length"))
+            if n <= 0 or n > MAX_SAVE:
+                return self.json(413, {"error": "Unexpected file size."})
+            data = self.rfile.read(n)
+            if not data.lstrip().startswith(b"<?xml") or b"<DJ_PLAYLISTS" not in data[:4000]:
+                return self.json(400, {"error": "That doesn’t look like a Rekordbox XML file."})
+            try:
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = out_path.with_name(out_path.name + ".tmp")
+                tmp.write_bytes(data)
+                os.replace(tmp, out_path)
+            except OSError as e:
+                return self.json(500, {"error": f"Couldn’t write {out_path}: {e}"})
+            print(f"  Saved {out_path}")
+            return self.json(200, {"path": str(out_path)})
+
+    return Handler
+
+
+class Watchdog:
+    """In app mode, stop the server once the Drop Cuer window has gone."""
+
+    def __init__(self):
+        self.start = self.last = time.time()
+        self.bye_at = None
+
+    def ping(self):
+        self.last = time.time()
+
+    def bye(self):
+        self.bye_at = time.time()
+
+    def run(self, srv):
+        while True:
+            time.sleep(2)
+            now = time.time()
+            closed = self.bye_at is not None and self.last <= self.bye_at and now - self.bye_at > BYE_GRACE
+            silent = now - self.last > PING_TIMEOUT and now - self.start > STARTUP_GRACE
+            if closed or silent:
+                logging.info("Window closed, stopping.")
+                srv.shutdown()
+                return
+
+
+def find_app_browser():
+    """Edge or Chrome, which can open a page as its own app window."""
+    cands = []
+    if os.name == "nt":
+        for base in filter(None, [os.environ.get("PROGRAMFILES(X86)"), os.environ.get("PROGRAMFILES"), os.environ.get("LOCALAPPDATA")]):
+            cands += [os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
+                      os.path.join(base, "Google", "Chrome", "Application", "chrome.exe")]
+    elif sys.platform == "darwin":
+        cands += ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"]
+    else:
+        cands += [shutil.which(n) or "" for n in ("google-chrome", "chromium", "chromium-browser", "microsoft-edge")]
+    return next((c for c in cands if c and os.path.isfile(c)), None)
+
+
+def open_window(url, app=True):
+    exe = find_app_browser() if app else None
+    if exe:
+        try:
+            flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
+            subprocess.Popen([exe, f"--app={url}", "--window-size=1320,920"], creationflags=flags,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        except OSError:
+            pass
+    webbrowser.open(url)
+
+
+def already_running(port):
+    """If Drop Cuer is already running, return its address."""
+    import urllib.request
+    url = f"http://127.0.0.1:{port}/"
+    try:
+        with urllib.request.urlopen(url + "api/ping", timeout=1) as r:
+            if json.loads(r.read().decode("utf-8")).get("app") == "drop-cuer":
+                return url
+    except Exception:
+        pass
+    return None
+
+
+def serve(lib, out_path, port=DEFAULT_PORT, open_browser=True, app=False):
+    if not APP_HTML.is_file():
+        sys.exit(f"app.html is missing. Keep it in the same folder as {Path(__file__).name}.")
+    if app:
+        running = already_running(port)
+        if running:
+            open_window(running)
+            return
+    dog = Watchdog() if app else None
+    handler = make_handler(lib, out_path, dog, HealthScan(lib), VibeCache(out_path.with_name("vibe-cache.json")))
+    srv = None
+    for p in range(port, port + 20):
+        try:
+            srv = ThreadingHTTPServer(("127.0.0.1", p), handler)
+            break
+        except OSError:
+            continue
+    if srv is None:
+        sys.exit("Couldn’t find a free port to run on.")
+    srv.daemon_threads = True
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    print(f"\n  Drop Cuer {VERSION} is running at {url}")
+    print(f"  Cues are saved to {out_path}")
+    print("  Close this window to stop.\n")
+    if dog:
+        threading.Thread(target=dog.run, args=(srv,), daemon=True).start()
+    if open_browser:
+        threading.Timer(0.4, lambda: open_window(url, app)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\n  Stopped.")
+    finally:
+        srv.server_close()
+
+
+def check(lib):
+    import xml.etree.ElementTree as ET
+    print(f"Drop Cuer {VERSION} · Python {sys.version.split()[0]} · {sys.platform}")
+    try:
+        pls = lib.playlists()
+    except LibError as e:
+        print("Problem:", e)
+        return 1
+    print(f"pyrekordbox {lib.info.get('pyrekordbox', '?')} · {len(pls)} playlists. Newest first:")
+    for p in pls[:8]:
+        n = p["count"]
+        print(f"  {p['path']}  ({'?' if n is None else n} track{'' if n == 1 else 's'})")
+    if not pls:
+        return 0
+    try:
+        res = lib.playlist(pls[0]["id"])
+    except LibError as e:
+        print("Problem:", e)
+        return 1
+    tracks = ET.fromstring(res["xml"].encode("utf-8")).find("COLLECTION").findall("TRACK")
+    print(f"\nNewest playlist “{res['name']}”: {len(tracks)} tracks, {len(res['missing'])} files not found, "
+          f"{len(res['nogrid'])} with no beat grid")
+    for t in tracks[:5]:
+        grid = "yes" if t.find("TEMPO") is not None else "NO"
+        print(f"  {t.get('Artist')} - {t.get('Name')} | {t.get('AverageBpm')} BPM | grid {grid} | "
+              f"{len(t.findall('POSITION_MARK'))} cues already")
+    print(f"\nHot cue numbering in this library: {'D is Kind 5' if lib.skip4 else 'D is Kind 4'}")
+    return 0
+
+
+SHORTCUT_PS = r"""
+$s = New-Object -ComObject WScript.Shell
+foreach ($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
+  $l = $s.CreateShortcut((Join-Path $d 'Drop Cuer.lnk'))
+  $l.TargetPath = $env:DC_TARGET
+  $l.Arguments = $env:DC_ARGS
+  $l.WorkingDirectory = $env:DC_DIR
+  $l.IconLocation = $env:DC_ICON
+  $l.Description = 'Find the drops and set cue points for Rekordbox'
+  $l.Save()
+}
+"""
+
+
+def install():
+    me = Path(__file__).resolve()
+    print("Installing pyrekordbox, which reads your Rekordbox library...")
+    if subprocess.call([sys.executable, "-m", "pip", "install", "--upgrade", "pyrekordbox"]) != 0:
+        print("\nCouldn’t install pyrekordbox. Check your internet connection and try again.")
+        return 1
+    if os.name != "nt":
+        print(f"\nDone. Start Drop Cuer with:  python3 \"{me}\" --app")
+        return 0
+    pyw = Path(sys.executable).with_name("pythonw.exe")
+    target = pyw if pyw.is_file() else Path(sys.executable)
+    env = dict(os.environ, DC_TARGET=str(target), DC_ARGS=f'"{me}" --app', DC_DIR=str(HERE), DC_ICON=str(HERE / "dropcuer.ico"))
+    r = subprocess.call(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", SHORTCUT_PS], env=env)
+    if r != 0:
+        print("\nCouldn’t create the shortcuts, but Drop Cuer is installed.")
+    else:
+        print("\nDone. Drop Cuer is on your desktop and in the Start menu. Opening it now...")
+    subprocess.Popen([str(target), str(me), "--app"], cwd=str(HERE))
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Find drops in a Rekordbox playlist and write cue points for import.")
+    ap.add_argument("--out", default=os.environ.get("DROPCUER_OUT") or str(DEFAULT_OUT), help="where to write drop-cuer.xml")
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT)
+    ap.add_argument("--no-browser", action="store_true", help="don’t open the browser")
+    ap.add_argument("--check", action="store_true", help="print what can be read from Rekordbox, then exit")
+    ap.add_argument("--app", action="store_true", help="open in its own window and stop when it closes")
+    ap.add_argument("--install", action="store_true", help="install pyrekordbox and add desktop and Start menu shortcuts")
+    args = ap.parse_args()
+    if args.install:
+        sys.exit(install())
+    out = Path(args.out).expanduser()
+    if args.app or sys.stdout is None:  # no console window: log to a file next to the XML if we can
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            logging.basicConfig(level=logging.INFO, filename=str(out.parent / "drop-cuer.log"), filemode="w",
+                                format="%(asctime)s %(message)s")
+        except OSError:
+            logging.basicConfig(level=logging.CRITICAL + 1, handlers=[logging.NullHandler()])
+    else:
+        logging.basicConfig(level=logging.WARNING, format="  %(message)s")
+    logging.getLogger("pyrekordbox").setLevel(logging.ERROR)
+    lib = RekordboxLibrary()
+    if args.check:
+        sys.exit(check(lib))
+    serve(lib, out, args.port, not args.no_browser, args.app)
+
+
+def show_error(msg):
+    """With no console window, a crash would be invisible, so show it in a message box."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, msg, "Drop Cuer", 0x10)
+            return
+        except Exception:
+            pass
+    print(msg, file=sys.stderr or sys.__stderr__)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as e:
+        show_error(f"Drop Cuer couldn’t start.\n\n{type(e).__name__}: {e}")
+        raise
