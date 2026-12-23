@@ -234,10 +234,10 @@ canvas.zoom{width:100%; height:120px; display:block; border-radius:8px; backgrou
 
 /* Import panel */
 .imp{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); margin-top:10px}
-.imp summary{list-style:none; cursor:pointer; padding:16px 18px; display:flex; align-items:center; justify-content:space-between; gap:12px; font-weight:600}
-.imp summary::-webkit-details-marker{display:none}
-.imp summary .chev{transition:transform .15s; color:var(--muted)}
-.imp[open] summary .chev{transform:rotate(180deg)}
+.imp > summary{list-style:none; cursor:pointer; padding:16px 18px; display:flex; align-items:center; justify-content:space-between; gap:12px; font-weight:600}
+.imp > summary::-webkit-details-marker{display:none}
+.imp > summary .chev{transition:transform .15s; color:var(--muted)}
+.imp[open] > summary .chev{transform:rotate(180deg)}
 .imp-b{display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); gap:28px; padding:0 18px 18px}
 @media (max-width:780px){.imp-b{grid-template-columns:1fr}}
 .imp-l{display:flex; flex-direction:column; gap:8px; min-width:0}
@@ -492,6 +492,21 @@ button.tile[aria-pressed="true"]{border-color:var(--accent); box-shadow:var(--sh
 :root[data-theme="dark"] .btn.primary:not(:disabled){box-shadow:0 0 0 1px rgba(255,166,43,.35), 0 4px 18px rgba(255,166,43,.22)}
 :root[data-theme="dark"] .prog i{box-shadow:0 0 10px var(--accent)}
 @media (prefers-reduced-motion: reduce){ *{animation:none!important; transition:none!important} }
+.saves{display:flex; flex-direction:column; gap:10px; margin-top:8px; padding-top:14px; border-top:1px solid var(--line)}
+.saves-h{display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:26px}
+.sv{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; align-items:start; padding:10px 12px; border-radius:10px; background:var(--sunk)}
+.sv b{font-size:13px; font-weight:600; overflow-wrap:anywhere}
+.sv .hint{font-size:12.5px; grid-column:1 / -1}
+.sv .pill{background:var(--surface)}
+.sv .pill.part{color:var(--warn)}
+.sv .acts{grid-column:1 / -1; display:flex; gap:14px; font-size:12.5px}
+.sv details{grid-column:1 / -1; font-size:12.5px; color:var(--muted)}
+.sv summary, .saves > details > summary{cursor:pointer; font-size:12.5px; color:var(--muted)}
+.sv ul{margin:6px 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; max-height:220px; overflow:auto}
+.sv li b{font-size:12.5px; color:var(--ink)}
+.saves details .bk{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 0; font-size:12.5px; border-bottom:1px solid var(--line)}
+.saves details .bk:last-child{border-bottom:0}
+.saves details .bk span{min-width:0; overflow-wrap:anywhere}
 </style>
 
 <header class="bar gutter">
@@ -535,7 +550,7 @@ button.tile[aria-pressed="true"]{border-color:var(--accent); box-shadow:var(--sh
     <div class="hv">
       <div class="hv-h"><div>
         <h1>Library vibe</h1>
-        <p>Every track scored from liquid to jump up and neuro, so you can dig out what you don’t usually play. Scoring takes a second or two per track and only happens once; leave this window open while it runs.</p>
+        <p>Every track scored from liquid to jump up and neuro, so you can dig out what you don’t usually play. Scoring takes about a second per track and only happens once; leave this window open while it runs.</p>
       </div></div>
       <div class="scanline" id="vStatus"></div>
       <div id="vBody"></div>
@@ -575,7 +590,7 @@ button.tile[aria-pressed="true"]{border-color:var(--accent); box-shadow:var(--sh
     <div class="hv">
       <div class="hv-h"><div>
         <h1>Accuracy</h1>
-        <p>Checks Drop Cuer’s drop finder against the cues you’ve set by hand over the years, shows where it disagrees with you, and can tune itself to agree with you more.</p>
+        <p>Checks Drop Cuer’s drop finder against the cues you’ve set by hand over the years, shows where it disagrees with you, and can learn from your cues to agree with you more.</p>
       </div></div>
       <div class="scanline" id="aStatus"></div>
       <div id="aBody"></div>
@@ -595,6 +610,7 @@ button.tile[aria-pressed="true"]{border-color:var(--accent); box-shadow:var(--sh
   </div>
   <div class="inner cue-only">
     <p class="plstatus" id="plStatus" hidden></p>
+    <p class="plstatus" id="backNote" hidden></p>
     <section class="sum" aria-label="Summary">
       <div style="display:flex; flex-direction:column; gap:4px; min-width:0">
         <h1 id="plTitle">Tracks</h1>
@@ -641,14 +657,15 @@ button.tile[aria-pressed="true"]{border-color:var(--accent); box-shadow:var(--sh
           <span class="label">Next save</span>
           <p class="tally" id="saveSummary">Nothing to save yet.</p>
           <p class="hint" id="saveNote">Writes <span class="path outPath">drop-cuer.xml</span>. Tracks with no drop found, or that you leave out, aren’t included, so Rekordbox leaves them as they are.</p>
+          <div class="saves" id="savesBox" hidden></div>
         </div>
         <ol class="howto">
           <li><span><b>One-time:</b> in <b>Preferences › View</b>, turn on <b>rekordbox xml</b> so it shows in the left-hand tree.</span></li>
           <li><span><b>One-time:</b> in <b>Preferences › Advanced › rekordbox xml</b>, set <b>Imported Library</b> to <span class="path outPath">drop-cuer.xml</span>.</span></li>
-          <li><span>After saving, refresh <b>rekordbox xml</b> in the tree and open the <b>Drop Cuer</b> playlist.</span></li>
+          <li><span>After saving, refresh <b>rekordbox xml</b> in the tree and open its <b>Drop Cuer</b> playlist. Every save you haven’t imported yet has its own.</span></li>
           <li><span>Click one track, <b>Ctrl+A</b>, then right-click › <b>Import To Collection</b>. Select the tracks, not the playlist: importing the playlist only adds tracks Rekordbox doesn’t already have.</span></li>
           <li><span>For the <b>Chill → heavy</b> order: right-click the Drop Cuer playlist in the rekordbox xml tree › <b>Import Playlist</b>. It’s added to your playlists in that order.</span></li>
-          <li><span>Check a couple of tracks on the waveform, then sync to USB for the XDJ-RR.</span></li>
+          <li><span>Come back here. Drop Cuer checks what arrived and lists anything Rekordbox didn’t take. Then sync to USB for the XDJ-RR.</span></li>
         </ol>
       </div>
     </details>
@@ -699,7 +716,7 @@ button.tile[aria-pressed="true"]{border-color:var(--accent); box-shadow:var(--sh
         <button type="button" data-v="auto">Fix automatically</button>
         <button type="button" data-v="rekordbox">Keep Rekordbox’s</button>
       </div>
-      <p class="hint">Fixing checks each grid against the drums and puts the downbeat on the kick.</p>
+      <p class="hint">Fixing checks each grid against the drums and bass, and puts the downbeat where the drops land.</p>
     </div>
     <div class="set">
       <h3>Download quality check</h3>
@@ -707,7 +724,7 @@ button.tile[aria-pressed="true"]{border-color:var(--accent); box-shadow:var(--sh
         <button type="button" data-v="on">On</button>
         <button type="button" data-v="off">Off</button>
       </div>
-      <p class="hint">Flags files in Cue batch that sound lower quality than they claim, and ones much louder or quieter than the rest. Adds about a second per track.</p>
+      <p class="hint">Flags files in Cue batch that sound lower quality than they claim, and ones much louder or quieter than the rest. Adds next to nothing to the time per track.</p>
     </div>
     <div class="set">
       <h3>Cues already on the track</h3>
@@ -721,6 +738,551 @@ button.tile[aria-pressed="true"]{border-color:var(--accent); box-shadow:var(--sh
 </aside>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+<script id="engine">
+/* Drop Cuer's audio analysis. Pure functions only: this script runs on the page, in background workers, and in the tests. */
+const ANALYSIS_SR = 11025, FULL_SR = 44100, HOP = 64, BINS = 96;
+
+/* ---------- decoding helpers ---------- */
+function ext80(dv, o) {
+  const se = dv.getUint16(o), sign = se & 0x8000 ? -1 : 1, e = se & 0x7fff;
+  const hi = dv.getUint32(o + 2), lo = dv.getUint32(o + 6);
+  if (!e && !hi && !lo) return 0;
+  return sign * (hi * Math.pow(2, e - 16383 - 31) + lo * Math.pow(2, e - 16383 - 63));
+}
+// Chrome can't decode AIFF natively, so read PCM AIFF / AIFF-C ourselves (mono, downsampled).
+function decodeAiff(buf, targetSr) {
+  const dv = new DataView(buf);
+  const str = (o, n) => String.fromCharCode.apply(null, new Uint8Array(buf, o, n));
+  if (dv.byteLength < 12 || str(0, 4) !== 'FORM') throw new Error('not aiff');
+  const form = str(8, 4);
+  if (form !== 'AIFF' && form !== 'AIFC') throw new Error('not aiff');
+  let p = 12, ch = 0, frames = 0, bits = 0, sr = 0, comp = 'NONE', data = -1;
+  while (p + 8 <= dv.byteLength) {
+    const id = str(p, 4), size = dv.getUint32(p + 4), body = p + 8;
+    if (id === 'COMM') { ch = dv.getInt16(body); frames = dv.getUint32(body + 2); bits = dv.getInt16(body + 6); sr = ext80(dv, body + 8); if (form === 'AIFC' && size >= 22) comp = str(body + 18, 4); }
+    else if (id === 'SSND') data = body + 8 + dv.getUint32(body);
+    p = body + size + (size & 1);
+  }
+  if (!ch || !frames || !sr || data < 0) throw new Error('bad aiff');
+  const isFloat = comp === 'fl32' || comp === 'FL32';
+  if (!['NONE', 'twos', 'sowt', 'fl32', 'FL32'].includes(comp)) throw new Error('compressed aiff');
+  const le = comp === 'sowt', bps = isFloat ? 4 : Math.ceil(bits / 8), fb = bps * ch;
+  frames = Math.min(frames, Math.floor((dv.byteLength - data) / fb));
+  const ratio = Math.max(1, sr / targetSr), outLen = Math.floor(frames / ratio);
+  const out = new Float32Array(outLen), cnt = new Float32Array(outLen);
+  const scale = isFloat ? 1 / ch : 1 / (Math.pow(2, bps * 8 - 1) * ch);
+  let o = data;
+  for (let i = 0; i < frames; i++) {
+    let s = 0;
+    for (let c = 0; c < ch; c++) {
+      let v;
+      if (isFloat) v = dv.getFloat32(o, false);
+      else if (bps === 2) v = dv.getInt16(o, le);
+      else if (bps === 3) v = le ? (dv.getUint8(o) | (dv.getUint8(o + 1) << 8) | (dv.getInt8(o + 2) << 16)) : ((dv.getInt8(o) << 16) | (dv.getUint8(o + 1) << 8) | dv.getUint8(o + 2));
+      else if (bps === 4) v = dv.getInt32(o, le);
+      else v = dv.getInt8(o);
+      s += v; o += bps;
+    }
+    const j = Math.floor(i / ratio);
+    if (j < outLen) { out[j] += s; cnt[j]++; }
+  }
+  for (let j = 0; j < outLen; j++) out[j] = cnt[j] ? (out[j] / cnt[j]) * scale : 0;
+  return { data: out, sr: sr / ratio };
+}
+function mixdown(ch) {
+  if (ch.length === 1) return ch[0];
+  const [a, b] = ch, o = new Float32Array(a.length); for (let i = 0; i < o.length; i++) o[i] = (a[i] + b[i]) * 0.5; return o;
+}
+// Full-rate audio down to the 11 kHz the analysis uses, with a proper low-pass so cymbals don't fold back into the mids.
+function decimate(x, by) {
+  if (by <= 1) return x;
+  const T = 12 * by + 1, c = (T - 1) / 2, h = new Float32Array(T); let sum = 0;
+  for (let i = 0; i < T; i++) { const t = i - c, w = 0.42 - 0.5 * Math.cos(2 * Math.PI * i / (T - 1)) + 0.08 * Math.cos(4 * Math.PI * i / (T - 1)); h[i] = (t ? Math.sin(Math.PI * t * 0.92 / by) / (Math.PI * t) : 0.92 / by) * w; sum += h[i]; }
+  for (let i = 0; i < T; i++) h[i] /= sum;
+  const n = Math.floor(x.length / by), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const o = i * by - c; let v = 0;
+    if (o >= 0 && o + T <= x.length) { v = h[c] * x[o + c]; for (let k = 0; k < c; k++) v += h[k] * (x[o + k] + x[o + T - 1 - k]); }
+    else for (let k = 0; k < T; k++) { const j = o + k; if (j >= 0 && j < x.length) v += h[k] * x[j]; }
+    out[i] = v;
+  }
+  return out;
+}
+
+/* ---------- MP3 timing ---------- */
+// Encoders add a little silence to the start of an MP3 and note how much in a header frame. Browsers cut that silence off;
+// Rekordbox keeps it, and for files tagged "LAME" it also counts the header frame itself. So the same moment has two times.
+// Everything in Drop Cuer uses Rekordbox's clock. Measured on real libraries: LAME 51.2 ms, Lavc/Lavf 25 ms, others 0.
+function crc16(b, a, z) { let c = 0; for (let i = a; i < z; i++) { c ^= b[i]; for (let k = 0; k < 8; k++) c = c & 1 ? (c >> 1) ^ 0xA001 : c >> 1; } return c; }
+function mp3Info(buf) {
+  const b = new Uint8Array(buf, 0, Math.min(buf.byteLength, 4 << 20)), n = b.length; let p = 0;
+  if (n > 10 && b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) p = 10 + ((b[6] & 127) << 21 | (b[7] & 127) << 14 | (b[8] & 127) << 7 | (b[9] & 127));
+  while (p < n - 4 && !(b[p] === 0xff && (b[p + 1] & 0xe0) === 0xe0 && ((b[p + 1] >> 1) & 3) === 1 && (b[p + 2] >> 4) !== 15 && ((b[p + 2] >> 2) & 3) !== 3)) p++;
+  if (p > n - 400) return null;
+  const ver = (b[p + 1] >> 3) & 3, sr = [44100, 48000, 32000][(b[p + 2] >> 2) & 3] / (ver === 3 ? 1 : ver === 2 ? 2 : 4), mono = (b[p + 3] >> 6) === 3, spf = ver === 3 ? 1152 : 576;
+  const x = p + 4 + (ver === 3 ? (mono ? 17 : 32) : (mono ? 9 : 17)), str = (o, l) => String.fromCharCode(...b.subarray(o, o + l)), u32 = o => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+  const tag = str(x, 4); if (tag !== 'Xing' && tag !== 'Info') return { sr, spf, enc: '', delay: 0, pad: 0, frames: 0 };
+  const fl = u32(x + 4), frames = fl & 1 ? u32(x + 8) : 0, q = x + 8 + (fl & 1 ? 4 : 0) + (fl & 2 ? 4 : 0) + (fl & 4 ? 100 : 0) + (fl & 8 ? 4 : 0);
+  const enc = str(q, 9).replace(/[^\x20-\x7e]/g, '').trim(), delay = (b[q + 21] << 4) | (b[q + 22] >> 4), pad = ((b[q + 22] & 15) << 8) | b[q + 23];
+  return { sr, spf, enc, delay, pad, frames, crc: crc16(b, p, q + 34) === ((b[q + 34] << 8) | b[q + 35]) };
+}
+// Seconds to add to the browser's time to get Rekordbox's. decodedSec is how long the browser says the file is, which shows whether it cut the silence.
+function rekordboxOffset(buf, name, decodedSec) {
+  if (!/\.mp3$/i.test(name)) return 0;
+  let m = null; try { m = mp3Info(buf); } catch {}
+  if (!m || !m.enc) return 0;
+  const lead = (m.delay + 529) / m.sr, whole = m.frames * m.spf / m.sr, kept = whole ? whole - decodedSec : 0;
+  const cut = whole && m.delay ? (kept > lead * 0.6 ? lead : 0) : (/^(LAME|Lav[cf])/.test(m.enc) && m.delay ? lead : 0);
+  return cut + (/^LAME/.test(m.enc) && m.crc ? m.spf / m.sr : 0);
+}
+// Move audio onto Rekordbox's clock.
+function shiftAudio(x, sr, sec) { const k = Math.round(sec * sr); if (k <= 0) return x; const o = new Float32Array(x.length + k); o.set(x, k); return o; }
+
+/* ---------- filters and levels ---------- */
+function biquad(x, sr, type, f, q) {
+  q = q || Math.SQRT1_2;
+  const w = 2 * Math.PI * f / sr, c = Math.cos(w), al = Math.sin(w) / (2 * q);
+  let b0, b1;
+  if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; } else { b0 = (1 + c) / 2; b1 = -(1 + c); }
+  const a0 = 1 + al, B0 = b0 / a0, B1 = b1 / a0, B2 = b0 / a0, A1 = (-2 * c) / a0, A2 = (1 - al) / a0;
+  const y = new Float32Array(x.length);
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) { const xi = x[i], yi = B0 * xi + B1 * x1 + B2 * x2 - A1 * y1 - A2 * y2; y[i] = yi; x2 = x1; x1 = xi; y2 = y1; y1 = yi; }
+  return y;
+}
+function normalise(a) {
+  const s = Array.from(a).sort((x, y) => x - y);
+  const ref = s[Math.floor(s.length * 0.9)] || s[s.length - 1] || 0;
+  const out = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) out[i] = ref > 0 ? Math.min(1.25, a[i] / ref) : 0;
+  return out;
+}
+function fftPow(re, im) {  // in place radix-2, returns nothing; re/im length power of two
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const ar = re[i + k], ai = im[i + k], br = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci, bi = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr;
+        re[i + k] = ar + br; im[i + k] = ai + bi; re[i + k + len / 2] = ar - br; im[i + k + len / 2] = ai - bi;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+}
+function barTexture(x, sr, bars) {
+  const N = 1024, nb = bars.length - 1, flat = new Float32Array(nb), dens = new Float32Array(nb);
+  const lo = Math.max(1, Math.floor(100 / sr * N)), hi = Math.min(N / 2 - 1, Math.ceil(2500 / sr * N));
+  const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+  const re = new Float32Array(N), im = new Float32Array(N);
+  for (let b = 0; b < nb; b++) {
+    const s0 = Math.round(bars[b] * sr), s1 = Math.round(bars[b + 1] * sr);
+    let fsum = 0, dsum = 0, cnt = 0;
+    for (let w = 0; w < 6; w++) {
+      const st = Math.round(s0 + (w + 0.5) / 6 * (s1 - s0) - N / 2);
+      if (st < 0 || st + N > x.length) continue;
+      for (let i = 0; i < N; i++) { re[i] = x[st + i] * win[i]; im[i] = 0; }
+      fftPow(re, im);
+      let lg = 0, ar = 0, mx = 0;
+      const pw = new Float32Array(hi - lo + 1);
+      for (let k = lo; k <= hi; k++) { const v = re[k] * re[k] + im[k] * im[k] + 1e-12; pw[k - lo] = v; lg += Math.log(v); ar += v; if (v > mx) mx = v; }
+      const m = pw.length; if (ar <= m * 1e-11) continue;
+      fsum += Math.exp(lg / m) / (ar / m);
+      let busy = 0; const th = mx * 0.003; for (let k = 0; k < m; k++) if (pw[k] > th) busy++;  // within 25 dB of the loudest
+      dsum += busy / m; cnt++;
+    }
+    flat[b] = cnt ? fsum / cnt : 0; dens[b] = cnt ? dsum / cnt : 0;
+  }
+  return { flat, dens };
+}
+function frameEnergies(x, sr) {
+  const lo = biquad(biquad(x, sr, 'lp', 110), sr, 'lp', 110);
+  const mid = biquad(biquad(x, sr, 'hp', 150), sr, 'lp', 3000);
+  const hi = biquad(x, sr, 'hp', 2500);
+  const bass = biquad(biquad(biquad(x, sr, 'hp', 130), sr, 'hp', 130), sr, 'lp', 600);  // bassline harmonics, above the sub
+  const n = Math.floor(x.length / HOP);
+  const L = new Float32Array(n), M = new Float32Array(n), H = new Float32Array(n), B = new Float32Array(n);
+  for (let f = 0; f < n; f++) {
+    let a = 0, b = 0, c = 0, d = 0;
+    for (let j = f * HOP, e = j + HOP; j < e; j++) { a += lo[j] * lo[j]; b += mid[j] * mid[j]; c += hi[j] * hi[j]; d += bass[j] * bass[j]; }
+    L[f] = a / HOP; M[f] = b / HOP; H[f] = c / HOP; B[f] = d / HOP;
+  }
+  return { L, M, H, B, fps: sr / HOP };
+}
+function bandOnsets(band) {
+  const n = band.length, d = new Float32Array(n); let sum = 0, cnt = 0;
+  for (let f = 1; f < n; f++) { const v = Math.sqrt(band[f]) - Math.sqrt(band[f - 1]); if (v > 0) { d[f] = v; sum += v; cnt++; } }
+  const m = cnt ? sum / cnt : 1;
+  for (let f = 0; f < n; f++) d[f] /= m;
+  return d;
+}
+function onsets(fr, hatWeight = 0.5) {
+  const n = fr.L.length, out = new Float32Array(n);
+  for (const [band, w] of [[fr.L, 1], [fr.M, 1], [fr.H, hatWeight]]) {
+    if (!w) continue;
+    const d = bandOnsets(band);
+    for (let f = 0; f < n; f++) out[f] += w * d[f];
+  }
+  return out;
+}
+
+/* ---------- beat grid check ---------- */
+// Fold the hits onto one beat at a given BPM: a sharp peak means the tempo is right, and its position is the beat.
+function foldScore(on, fps, bpm) {
+  const P = 60 / bpm * fps, hist = new Float64Array(BINS);
+  for (let f = 0; f < on.length; f++) { const v = on[f]; if (v > 0) hist[Math.floor(((f / P) % 1) * BINS)] += v; }
+  let tot = 0; for (let i = 0; i < BINS; i++) tot += hist[i];
+  const pk = foldPeak(hist, bpm);
+  return { score: pk.v / (2 * tot / BINS || 1), phase: pk.phase, hist, v: pk.v };
+}
+// The highest point of a fold, anywhere or within a few ms of a given position in the beat.
+function foldPeak(hist, bpm, near, within) {
+  const per = 60 / bpm, sm = i => hist[(i + BINS - 1) % BINS] * 0.5 + hist[i % BINS] + hist[(i + 1) % BINS] * 0.5; let best = -1, bi = 0;
+  for (let i = 0; i < BINS; i++) {
+    if (near != null) { let d = Math.abs((i + 0.5) / BINS - near / per) % 1; d = Math.min(d, 1 - d); if (d * per > within) continue; }
+    const v = sm(i); if (v > best) { best = v; bi = i; }
+  }
+  const a = sm(bi + BINS - 1), c = sm(bi + 1), den = a - 2 * best + c, frac = den ? Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den)) : 0;
+  return { v: best, phase: ((((bi + frac + 0.5) / BINS) % 1) + 1) % 1 * per };
+}
+const ONSET_LAG = 0.003;       // the hit detector reads this much late, measured against sample-accurate drum hits
+const DOWNBEAT_SURE = 1, DOWNBEAT_MAYBE = 0.5;
+// How much each beat of the bar (0-3, counted from the first beat after t0) looks like the "1": mostly where the sub-bass arrives after
+// quieter moments, plus the kick pattern (1 and the "and" of 3) and the snare (2 and 4).
+function downbeatEvidence(fr, t0, per) {
+  const fps = fr.fps, N = fr.L.length, nb = Math.floor((N / fps - t0) / per) - 1, dB = band => {
+    const o = new Float32Array(nb), a = fr[band]; for (let j = 0; j < nb; j++) { const s = Math.round((t0 + j * per) * fps), e = Math.round((t0 + (j + 1) * per) * fps); let v = 0; for (let f = s; f < e && f < N; f++) v += a[f]; o[j] = Math.max(-35, 10 * Math.log10(v / Math.max(1, e - s) + 1e-9)); } return o; };
+  if (nb < 32) return null;
+  const L = dB('L'), M = dB('M'), full = Float32Array.from(L).sort()[Math.floor(nb * 0.9)], s = new Float32Array(nb).fill(-99), votes = [0, 0, 0, 0];
+  const mean = (a, i, j) => { let t = 0; for (let k = i; k < j; k++) t += a[k]; return t / (j - i); };
+  for (let j = 2; j < nb - 4; j++) { const aft = mean(L, j, j + 4); s[j] = aft - mean(L, j - 2, j) + 0.5 * (L[j] - L[j - 1]) + 0.5 * (mean(M, j, j + 4) - mean(M, j - 2, j)) - Math.max(0, full - 6 - aft); }
+  const pick = []; for (const j of Array.from(s.keys()).sort((a, b) => s[b] - s[a])) { if (pick.every(q => Math.abs(q - j) >= 8)) pick.push(j); if (pick.length === 8) break; }
+  let vt = 0; for (const j of pick) if (s[j] > 0) { votes[j % 4] += s[j] * s[j]; vt += s[j] * s[j]; }
+  // hits on each quarter of each beat, over the louder part of the track
+  const mi = bandOnsets(fr.M), hi = bandOnsets(fr.H), loud = Float32Array.from(L).sort()[Math.floor(nb * 0.6)], P = { m: new Float64Array(16), h: new Float64Array(16) }, w = Math.max(1, Math.floor(0.018 * fps));
+  for (let j = 0; j < nb; j++) if (L[j] > loud) for (let q = 0; q < 4; q++) { const p = Math.round((t0 + (j + q / 4) * per) * fps); let a = 0, b = 0; for (let f = Math.max(0, p - 1); f <= p + w && f < N; f++) { if (mi[f] > a) a = mi[f]; if (hi[f] > b) b = hi[f]; } const k = (j % 4) * 4 + q; P.m[k] += a; P.h[k] += b; }
+  return [0, 1, 2, 3].map(r => {
+    const h = i => P.h[((r + i) % 4) * 4], m = (i, q) => P.m[((r + i) % 4) * 4 + q];
+    const snare = (h(1) + h(3) - h(0) - h(2)) / (h(0) + h(1) + h(2) + h(3) + 1e-9), kick = (m(0, 0) + m(2, 2) - m(2, 0) - m(0, 2)) / (m(0, 0) + m(2, 2) + m(2, 0) + m(0, 2) + 1e-9);
+    return (vt ? votes[r] / vt : 0) + 0.5 * snare + 0.5 * kick;
+  });
+}
+// Compare Rekordbox's constant grid with the audio (both on Rekordbox's clock). Returns the best-fitting grid and how it differs.
+function fitGrid(fr, rb) {
+  const on = onsets(fr, 0), fps = fr.fps, base = foldScore(on, fps, rb.bpm);  // kicks and snares only: off-beat hats would pull the grid half a beat out
+  let best = Object.assign({ bpm: rb.bpm }, base);
+  for (let k = -50; k <= 50; k++) {
+    if (!k) continue;
+    const bpm = Math.round(rb.bpm * 100 + k) / 100, f = foldScore(on, fps, bpm);
+    if (f.score > best.score) best = Object.assign({ bpm }, f);
+  }
+  if (best.bpm !== rb.bpm && (Math.abs(best.bpm - rb.bpm) < 0.02 || best.score < base.score * 1.04)) best = Object.assign({ bpm: rb.bpm }, base);
+  if (best.score < 1.5) return null;  // no steady beat to lock onto
+  const per = 60 / best.bpm, lag = 0.5 / fps - ONSET_LAG, wrap = x => ((x % per) + per) % per;
+  // Busy tracks can have a stronger hit off the beat. If Rekordbox's beat has a clear hit of its own, that's the one to line up with.
+  let phase = best.phase; const rbPos = wrap(rb.first - lag), away = Math.min(wrap(phase - rbPos), wrap(rbPos - phase));
+  if (away > 0.03) { const near = foldPeak(best.hist, best.bpm, rbPos, 0.03); if (near.v >= 0.55 * best.v) phase = near.phase; }
+  const b0 = wrap(phase + lag), ev = downbeatEvidence(fr, b0, per), rbPh = ((Math.round((rb.first - b0) / per) % 4) + 4) % 4;
+  let win = rbPh, hint = 0;
+  if (ev) {
+    const top = ev.indexOf(Math.max(...ev)), sure = ev[top] - ev[rbPh];
+    if (top !== rbPh && sure > DOWNBEAT_SURE) win = top;
+    else if (top !== rbPh && sure > DOWNBEAT_MAYBE) { hint = ((top - rbPh) + 4) % 4; if (hint === 3) hint = -1; }
+  }
+  const g = { bpm: best.bpm, first: b0 + win * per, score: best.score, hint };
+  const d = describeGrid(rb, g);
+  g.changed = Math.abs(d.ms) > 12 || d.beats !== 0 || d.tempo;
+  return Object.assign(g, d);
+}
+function describeGrid(rb, g) {
+  const per = 60 / g.bpm, bar = 4 * per;
+  let d = (g.first - rb.first) % bar; if (d > bar / 2) d -= bar; if (d < -bar / 2) d += bar;
+  const beats = Math.round(d / per), ms = Math.round((d - beats * per) * 1000);
+  return { beats, ms, tempo: Math.abs(g.bpm - rb.bpm) >= 0.005 };
+}
+function constBars(bpm, first, dur) {
+  const bl = 240 / bpm, bars = [];
+  for (let t = ((first % bl) + bl) % bl; t + bl <= dur + 0.05; t += bl) bars.push(t);
+  if (bars.length) bars.push(bars[bars.length - 1] + bl);
+  return bars;
+}
+// Average energy per bar in each band
+function barEnergies(fr, bars) {
+  const nb = bars.length - 1, out = {};
+  for (const b of ['L', 'B', 'M', 'H']) {
+    const o = out[b] = new Float32Array(nb), a = fr[b];
+    for (let i = 0; i < nb; i++) { const s = Math.max(0, Math.round(bars[i] * fr.fps)), e = Math.min(a.length, Math.round(bars[i + 1] * fr.fps)); let v = 0; for (let f = s; f < e; f++) v += a[f]; o[i] = v / Math.max(1, e - s); }
+  }
+  return out;
+}
+
+/* ---------- drops ---------- */
+// Weights for picking drop 2, learned from 73 hand-cued DnB and garage tracks. The Accuracy page can replace them with ones learned from your whole library.
+const DROP_MODEL = { first: null, second: { w: [0.3743,0.2378,0.0331,-0.0849,0.0115,0.1045,0.1127,-0.1186,-0.0307,0.1045,0.2884,0.1954,0.2546,0,0,-0.1071,0.0463,-0.1047,0.1806,0.2006,-0.0332,0.2179,0,0,0.2501,0.6024,0.1387,0.1268,0.379,-0.2165,-0.065,-0.2883,0.3203,0.4884,0.2637,-0.0667,0.101,0.0563,0.363], m: [0.0019,-0.0319,-0.0249,-0.0251,-0.0299,-0.0198,-0.025,0.1838,-0.0086,-0.0282,-0.2676,-0.1471,-0.1771,0,0,0.6117,-0.0844,-0.2739,-0.1499,0.4467,-0.3545,-0.3577,0,0,-0.1651,-0.3219,0.1152,0.4379,0.2259,0.5099,0.1261,0.2521,0.1816,0.0602,0.0583,0.7774,0.451,0.9953,0.063], s: [0.3763,0.3726,0.1954,0.1875,0.2766,0.1755,0.2586,0.4194,0.1781,0.2529,0.3501,0.2227,0.2554,1,1,0.2035,0.2906,0.3932,0.2018,0.4108,0.498,0.5123,1,1,0.246,0.177,0.218,0.3507,0.29,0.4999,0.3319,0.4342,0.3855,0.2379,0.2344,0.401,0.3581,0.0684,0.243] } };
+// L = per-bar sub-bass level (1 ≈ a full drop). The first pass looks for the sub jumping from low to full, preferably on an 8- or 16-bar
+// line. These thresholds are hand-set.
+const DROP_DEFAULTS = { quiet: 0.55, quietMul: 0.4, ph8: 0.93, ph4: 0.78, phOff: 0.55, full1: 0.82, full2: 0.75, thr1: 0.45, thr2: 0.4, gapDnb: 24, gapUkg: 16, lim: 0.65, breakLvl: 0.6, dipLvl: 0.35 };
+function detectDrops(L, group, P) {
+  P = P || DROP_DEFAULTS;
+  const nb = L.length, res = { d1: null, d2: null, c1: 0, c2: 0, phase: 0, lvl: 0 };
+  if (nb < 20) return res;
+  const mean = (a, b) => { a = Math.max(0, a); b = Math.min(nb, b); let s = 0; for (let i = a; i < b; i++) s += L[i]; return b > a ? s / (b - a) : 0; };
+  const raw = new Float32Array(nb), contrast = new Float32Array(nb);
+  for (let b = 4; b < nb - 4; b++) {
+    const pre = mean(b - 4, b), post = mean(b, b + 8), c = post - pre, sharp = L[b] - L[b - 1];
+    let v = 0.55 * c + 0.45 * sharp;
+    if (post < P.quiet) v *= P.quietMul;
+    raw[b] = v; contrast[b] = c;
+  }
+  const ph = new Float64Array(8);
+  for (let b = 0; b < nb; b++) if (raw[b] > 0) ph[b % 8] += raw[b] * raw[b];
+  let p = 0; for (let i = 1; i < 8; i++) if (ph[i] > ph[p]) p = i;
+  if (p !== 0 && ph[p] < 1.4 * ph[0]) p = 0;
+  const w = b => { const k = (((b - p) % 16) + 16) % 16; return k === 0 ? 1 : k === 8 ? P.ph8 : k % 4 === 0 ? P.ph4 : P.phOff; };
+  const s = new Float32Array(nb);
+  for (let b = 0; b < nb; b++) s[b] = raw[b] * w(b);
+  const peak = b => s[b] > 0 && s[b] >= s[b - 1] && s[b] >= s[b + 1];
+  // A drop lands on the track's full level. Intros often bring the drums and some bass in early,
+  // which is a big jump too, but the 16 bars after it sit well below the real drops.
+  const sustained = [];
+  for (let b = 0; b + 8 <= nb; b++) sustained.push(mean(b, b + 16));
+  const sortedSus = sustained.slice().sort((x, y) => x - y);
+  const top = sortedSus[Math.floor(sortedSus.length * 0.95)] || sortedSus[sortedSus.length - 1] || 1;
+  const full = (b, k) => mean(b, b + 16) >= k * top;
+  const lim = Math.min(nb - 8, Math.ceil(nb * P.lim));
+  let maxQ = 0; for (let b = 4; b < lim; b++) if (full(b, P.full1)) maxQ = Math.max(maxQ, s[b]);
+  const thrQ = Math.max(0.12, P.thr1 * maxQ);
+  for (let b = 4; b < lim; b++) if (peak(b) && full(b, P.full1) && s[b] >= thrQ) { res.d1 = b; break; }
+  if (res.d1 == null) {  // nothing reaches full level clearly: fall back to the first strong jump
+    let maxS = 0; for (let b = 4; b < nb - 8; b++) maxS = Math.max(maxS, s[b]);
+    const thr = Math.max(0.15, 0.5 * maxS);
+    for (let b = 4; b < lim; b++) if (peak(b) && s[b] >= thr) { res.d1 = b; res.weak = true; break; }
+  }
+  res.phase = p;
+  if (res.d1 == null) return res;
+  const gap = Math.round(group === 'ukg' ? P.gapUkg : P.gapDnb);
+  let best = -1, bestS = 0;
+  for (let b = res.d1 + gap; b < nb - 6; b++) {
+    if (!peak(b)) continue;
+    const before = mean(b - 8, b);
+    let dip = Infinity; for (let i = res.d1 + 8; i < b; i++) dip = Math.min(dip, L[i]);
+    if (before > P.breakLvl && dip > P.dipLvl) continue;
+    if (!full(b, P.full2)) continue;
+    if (s[b] >= Math.max(0.12, P.thr2 * s[res.d1]) && s[b] > bestS) { best = b; bestS = s[b]; }
+  }
+  if (best >= 0) res.d2 = best;
+  res.c1 = contrast[res.d1]; res.c2 = res.d2 != null ? contrast[res.d2] : 0;
+  const al = b => ((((b - p) % 8) + 8) % 8) === 0;
+  const lv = (c, b) => (c >= 0.45 && al(b)) ? 2 : (c >= 0.25 ? 1 : 0);
+  res.lvl = Math.min(lv(res.c1, res.d1), res.d2 != null ? lv(res.c2, res.d2) : 1);
+  if (res.weak) res.lvl = Math.min(res.lvl, 1);
+  return res;
+}
+const quantile = (a, q) => { const s = Float64Array.from(a).sort(), i = (s.length - 1) * q, k = Math.floor(i); return s.length ? s[k] + (i - k) * ((s[k + 1] ?? s[k]) - s[k]) : 0; };
+// Per-bar level of each band in a common scale: 0 = as loud as the track's loud parts, -1 = 18 dB quieter
+function barLevels(E) {
+  return ['L', 'B', 'M', 'H'].map(b => { const d = Array.from(E[b], v => 10 * Math.log10(v + 1e-9)), r = quantile(d, 0.9); return Float64Array.from(d, v => Math.max(-1.2, Math.min(0.15, (v - r) / 18))); });
+}
+const mean = (a, i, j) => { i = Math.max(0, i); j = Math.min(a.length, j); if (j <= i) return -1.2; let t = 0; for (let k = i; k < j; k++) t += a[k]; return t / (j - i); };
+// Which bar (0-7) the track's 8-bar phrases start on: where the sound changes most, bar after bar
+function phraseLine(D) {
+  const nb = D[0].length, W = [1, 0.5, 0.5, 1], v = new Float64Array(8);
+  for (let j = 2; j < nb - 2; j++) for (let b = 0; b < 4; b++) v[j % 8] += W[b] * (Math.abs(mean(D[b], j, j + 2) - mean(D[b], j - 2, j)) + Math.abs(D[b][j] - D[b][j - 1]));
+  v[0] *= 1.2; let p = 0; for (let i = 1; i < 8; i++) if (v[i] > v[p]) p = i; return p;
+}
+// What each candidate bar sounds like, before and after
+function dropFeatures(D, c, ph) {
+  const nb = D[0].length, all = new Float64Array(nb); for (let i = 0; i < nb; i++) all[i] = (D[0][i] + D[1][i] + D[2][i] + D[3][i]) / 4;
+  const run = a => { const o = []; for (let j = 0; j < Math.max(1, nb - 8); j++) o.push(mean(a, j, j + 16)); return o; }, tot = run(all);
+  const top = quantile(run(D[0]), 0.95), mt = quantile(run(D[2]), 0.95), tt = quantile(tot, 0.95), at = j => Math.min(0, tot[Math.min(j, tot.length - 1)] - tt);
+  const rise = Array.from(c, j => Math.max(0, mean(D[0], j, j + 8) - mean(D[0], j - 8, j)));
+  return Array.from(c, (j, k) => {
+    const d = (b, n) => mean(D[b], j, j + n) - mean(D[b], j - n, j), step = b => D[b][j] - (j ? D[b][j - 1] : -1.2), l8 = mean(D[0], j, j + 8);
+    let before = -1.2, em = 0, lm = 0; for (let q = 0; q < k; q++) { before = Math.max(before, at(c[q])); em = Math.max(em, rise[q]); } for (let q = k + 1; q < c.length; q++) lm = Math.max(lm, rise[q]);
+    return [l8 - mean(D[0], j - 4, j), l8 - mean(D[0], j - 8, j), d(1, 8), d(2, 8), d(3, 8), d(2, 4), d(3, 4), step(0), step(2), step(3), Math.min(0, mean(D[0], j, j + 16) - top), Math.min(0, mean(D[2], j, j + 16) - mt), at(j),
+      +(j < 12), +(j < 20), j / nb, before, mean(D[0], j, j + 2), mean(D[2], j, j + 2), em, rise[k] - em, rise[k] - lm, phraseStart(ph, j), phraseInside(ph, j)];
+  });
+}
+// Rekordbox's own phrase analysis, when it has one: does a chorus (its name for the drop) start here, or are we in the middle of one?
+const phraseStart = (ph, j) => ph && ph.some(p => p[1] === 'C' && Math.abs(p[0] - j) <= 1) ? 1 : 0;
+const phraseInside = (ph, j) => { if (!ph) return 0; let cur = ''; for (const p of ph) if (p[0] < j - 1) cur = p[1]; return cur === 'C' && !phraseStart(ph, j) ? 1 : 0; };
+// Extra evidence for drop 2: does it sound like drop 1, and has there been a proper breakdown since?
+function secondDropFeatures(D, c, d1, rule2, ph) {
+  const nb = D[0].length, X = dropFeatures(D, c, ph), mix = new Float64Array(nb); for (let i = 0; i < nb; i++) mix[i] = 0.5 * D[0][i] + 0.25 * D[1][i] + 0.15 * D[2][i] + 0.1 * D[3][i];
+  const ref = D.map(a => mean(a, d1, d1 + 8)), pre = D.map(a => d1 ? mean(a, d1 - 8, d1) : -1.2), lev = mean(mix, d1, d1 + 16); let first = 0;
+  return X.map((x, k) => {
+    const j = c[k], g = j - d1; let deep = Infinity; for (let q = d1 + 8; q < Math.max(d1 + 9, j - 7); q++) deep = Math.min(deep, mean(mix, q, q + 8));
+    let last = Infinity; for (let q = Math.max(0, j - 12); q < Math.max(1, j - 3); q++) last = Math.min(last, mean(mix, q, q + 4));
+    const lastq = lev - last, seen = first; first = Math.max(first, lastq);
+    return x.concat([-D.reduce((t, a, b) => t + Math.abs(mean(a, j, j + 8) - ref[b]), 0) / 4, -D.reduce((t, a, b) => t + Math.abs(mean(a, j - 8, j) - pre[b]), 0) / 4, lev - mean(mix, j - 16, j), lev - deep, lastq,
+      +(g % 16 === 0), +(g < 32), +(g < 48), +(g === 64 || g === 80 || g === 96), +(g === 80), +(g === 96), g / 100, seen, +(g % 8 === 0), +(j === rule2)]);
+  });
+}
+// Bars that could be a drop: every phrase line, plus wherever the first pass landed
+function dropChoices(nb, line, from, to, extra) {
+  const s = new Set(); for (let j = ((line % 8) + 8) % 8; j < nb - 7; j += 8) if (j >= from && j <= to) s.add(j);
+  if (extra != null && extra >= from && extra < nb - 6 && extra <= to) s.add(extra);
+  return [...s].sort((a, b) => a - b);
+}
+function firstDropFeatures(D, c, line, rule1, ph) { return dropFeatures(D, c, ph).map((x, k) => x.concat([+((c[k] - line) % 8 === 0), +(c[k] === rule1), +(rule1 != null && Math.abs(c[k] - rule1) <= 4)])); }
+// Rank choices with a set of learned weights; p is how sure it is about the winner
+function rankChoices(X, W) {
+  const s = X.map(x => { let t = 0; for (let i = 0; i < W.w.length; i++) t += W.w[i] * (x[i] - W.m[i]) / W.s[i]; return t; }); let b = 0; for (let i = 1; i < s.length; i++) if (s[i] > s[b]) b = i;
+  let z = 0; for (const v of s) z += Math.exp(v - s[b]); return { best: b, p: 1 / z };
+}
+// If the first pass landed 2-4 bars off a phrase line, it has usually caught the last bit of the build-up: use the line instead.
+function snapToPhrase(D, d, line) {
+  let off = (((d - line) % 8) + 8) % 8; if (off > 4) off -= 8;
+  if (Math.abs(off) < 2) return d;
+  const lv = j => (mean(D[0], j, j + 8) + mean(D[1], j, j + 8) + mean(D[2], j, j + 8) + mean(D[3], j, j + 8)) / 4, nb = D[0].length;
+  for (const x of Math.abs(off) < 4 ? [d - off] : [d + 4, d - 4]) if (x >= 0 && x < nb - 7 && lv(x) >= lv(d) - 0.12) return x;
+  return d;
+}
+/* Find both drops. E = energy per bar in each band, L = normalised sub level, ph = Rekordbox's phrases as [[bar, letter], ...] or null,
+   model = { first, second }: weights learned from hand-cued tracks. Without "first", drop 1 is the first pass snapped to a phrase line. */
+function findDrops(E, L, group, P, ph, model) {
+  const res = detectDrops(L, group, P || DROP_DEFAULTS), nb = L.length; if (nb < 24) return res;
+  const D = barLevels(E), line = phraseLine(D), r1 = res.d1, r2 = res.d2; model = model || DROP_MODEL; let p1 = null, p2 = null;
+  if (model.first) { const c = dropChoices(nb, line, 4, nb * 0.7, r1); if (c.length) { const k = rankChoices(firstDropFeatures(D, c, line, r1, ph), model.first); res.d1 = c[k.best]; p1 = k.p; } }
+  else if (r1 != null) res.d1 = snapToPhrase(D, r1, line);
+  if (res.d1 != null && model.second) {
+    const c = dropChoices(nb, res.d1, res.d1 + 16, nb, r2);
+    if (!c.length) res.d2 = null;
+    else { const k = rankChoices(secondDropFeatures(D, c, res.d1, r2, ph), model.second); p2 = k.p; res.d2 = r2 == null && k.p < 0.5 ? null : c[k.best]; }
+  }
+  const con = d => d == null ? 0 : mean(L, d, d + 8) - (d ? mean(L, d - 4, d) : 0);
+  res.c1 = con(res.d1); res.c2 = con(res.d2); res.phase = res.d1 != null && (res.d1 - line) % 8 ? line : line; res.p1 = p1; res.p2 = p2; res.rule1 = r1; res.rule2 = r2;
+  // how sure: both ways of looking agree, or the jump is big and on a phrase line
+  const on = d => (((d - line) % 8) + 8) % 8 === 0, a = res.d1 == null ? 0 : on(res.d1) && res.c1 >= 0.45 && res.d1 === r1 ? 2 : res.c1 >= 0.25 ? 1 : 0;
+  const b = res.d2 == null ? 1 : (p2 == null || p2 >= 0.6 || res.d2 === r2) && on(res.d2) ? 2 : p2 == null || p2 >= 0.3 ? 1 : 0;
+  res.lvl = Math.min(a, b, res.weak ? 1 : 2);
+  return res;
+}
+/* Learn weights from tracks you've cued by hand. Each example is a list of choices and which one you picked; the weights are
+   pushed until your pick scores highest. l2 keeps them small so a few odd tracks can't take over. */
+function learnRanking(ex, l2, steps) {
+  const all = ex.flatMap(e => e.X), n = all.length, d = all[0].length, m = new Float64Array(d), s = new Float64Array(d);
+  for (const x of all) for (let i = 0; i < d; i++) m[i] += x[i] / n;
+  for (const x of all) for (let i = 0; i < d; i++) s[i] += (x[i] - m[i]) ** 2 / n;
+  for (let i = 0; i < d; i++) s[i] = s[i] > 1e-9 ? Math.sqrt(s[i]) : 1;
+  const Z = ex.map(e => ({ y: e.y, X: e.X.map(x => Float64Array.from(x, (v, i) => (v - m[i]) / s[i])) })), w = new Float64Array(d), mo = new Float64Array(d), ve = new Float64Array(d);
+  for (let k = 1; k <= steps; k++) {
+    const g = Float64Array.from(w, v => v * l2);
+    for (const e of Z) {
+      const sc = e.X.map(x => { let t = 0; for (let i = 0; i < d; i++) t += x[i] * w[i]; return t; }), mx = Math.max(...sc); let z = 0; for (let i = 0; i < sc.length; i++) z += sc[i] = Math.exp(sc[i] - mx);
+      e.X.forEach((x, q) => { const p = (sc[q] / z - (q === e.y ? 1 : 0)) / Z.length; if (p) for (let i = 0; i < d; i++) g[i] += p * x[i]; });
+    }
+    for (let i = 0; i < d; i++) { mo[i] = 0.9 * mo[i] + 0.1 * g[i]; ve[i] = 0.999 * ve[i] + 0.001 * g[i] * g[i]; w[i] -= 0.05 * (mo[i] / (1 - 0.9 ** k)) / (Math.sqrt(ve[i] / (1 - 0.999 ** k)) + 1e-8); }
+  }
+  const r = a => Array.from(a, v => Math.round(v * 1e5) / 1e5); return { w: r(w), m: r(m), s: Array.from(s, v => Math.max(1e-3, Math.round(v * 1e5) / 1e5)) };
+}
+// One hand-cued track as learning examples. t: { E, L, group, ph, u1, u2 } with your drops as bar numbers from 0.
+function dropExamples(t) {
+  const nb = t.L.length, D = barLevels(t.E), line = phraseLine(D), r = detectDrops(t.L, t.group, DROP_DEFAULTS), out = {};
+  let c = dropChoices(nb, line, 4, nb * 0.7, r.d1), y = c.indexOf(t.u1); if (y >= 0 && c.length > 1) out.first = { X: firstDropFeatures(D, c, line, r.d1, t.ph), y };
+  if (t.u2 != null) { c = dropChoices(nb, t.u1, t.u1 + 16, nb, r.d2); y = c.indexOf(t.u2); if (y >= 0 && c.length > 1) out.second = { X: secondDropFeatures(D, c, t.u1, r.d2, t.ph), y }; }
+  return out;
+}
+/* Your drops, read from your cues (seconds) given the bar length. You put lead-in cues 8 or 16 bars apart before each drop, so the
+   drop is the last cue of a run. The spacing that explains more of the track's cues wins; a tie goes to what's usual for the genre.
+   Returns { drops: [...] }, { even: true } when cues run evenly right through, or null. */
+function dropsFromCues(times, bar, group) {
+  const cs = [...new Set(times || [])].sort((a, b) => a - b), at = t => cs.find(c => Math.abs(c - t) < 0.3 * bar); let best = null, even = false;
+  for (const sp of group === 'ukg' ? [8, 16] : [16, 8]) {
+    const ends = []; let n = 0, bad = false;
+    for (const c of cs) {
+      if (at(c - sp * bar) == null || at(c + sp * bar) != null) continue;
+      let k = 1, y = c; while ((y = at(y - sp * bar)) != null) k++;
+      if (k > 4) bad = true; ends.push(c); n += k;
+    }
+    if (bad) { even = true; continue; }
+    if (ends.length && (!best || n > best.n)) best = { n, ends };
+  }
+  if (!best) return even ? { even: true } : null;
+  if (best.ends.some((e, i) => i && e - best.ends[i - 1] < 4.5 * bar)) return null;  // two overlapping sets of cues: can't tell which is yours
+  return { drops: best.ends };
+}
+
+/* ---------- file quality ---------- */
+function spectrumQuality(data, sr) {
+  const sec = Math.floor(data.length / sr); if (sec < 20) return null;
+  const rms = new Float32Array(sec);
+  for (let s = 0; s < sec; s++) { let a = 0; const o = s * sr; for (let i = 0; i < sr; i += 4) a += data[o + i] * data[o + i]; rms[s] = a / (sr / 4); }
+  const order = Array.from(rms.keys()).sort((a, b) => rms[b] - rms[a]), loudSecs = order.slice(0, Math.max(8, Math.floor(sec * 0.35)));
+  let ms = 0; for (const s of loudSecs) ms += rms[s];
+  const loud = 10 * Math.log10(ms / loudSecs.length + 1e-12);
+  const N = 4096, win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+  const re = new Float32Array(N), im = new Float32Array(N), pow = new Float64Array(N / 2);
+  const picks = loudSecs.slice().sort((a, b) => a - b), step = Math.max(1, Math.floor(picks.length / 48)); let n = 0;
+  for (let k = 0; k < picks.length; k += step) {
+    const o = picks[k] * sr + (sr >> 1) - (N >> 1); if (o < 0 || o + N > data.length) continue;
+    for (let i = 0; i < N; i++) { re[i] = data[o + i] * win[i]; im[i] = 0; }
+    fftPow(re, im);
+    for (let i = 0; i < N / 2; i++) pow[i] += re[i] * re[i] + im[i] * im[i];
+    n++;
+  }
+  if (!n) return null;
+  const hz = sr / N, BW = 250, nbands = Math.floor((sr / 2) / BW), band = new Float32Array(nbands);
+  for (let b = 0; b < nbands; b++) { let a = 0, c = 0; for (let i = Math.ceil(b * BW / hz); i < (b + 1) * BW / hz && i < N / 2; i++) { a += pow[i]; c++; } band[b] = 10 * Math.log10(a / Math.max(1, c) / n + 1e-20); }
+  const avg = (f0, f1) => { let a = 0, c = 0; for (let b = Math.max(0, Math.floor(f0 / BW)); b < Math.min(nbands, Math.ceil(f1 / BW)); b++) { a += band[b]; c++; } return c ? a / c : -200; };
+  const ref = avg(4000, 10000);
+  let top = -1; for (let b = nbands - 1; b >= 40; b--) if (band[b] > ref - 55 && band[b - 1] > ref - 55) { top = b; break; }
+  if (top < 0) return { loud, cutoff: 10000, sharp: 0 };
+  const cutoff = (top + 1) * BW;
+  const sharp = cutoff + 750 < sr / 2 ? avg(cutoff - 1000, cutoff) - avg(cutoff + 500, Math.min(sr / 2, cutoff + 2000)) : 0;
+  return { loud, cutoff, sharp };
+}
+
+/* ---------- the whole job for one track ---------- */
+// job: { data (mono, full rate), sr, off, bars (Rekordbox's), rb, check, quality }
+function analyseTrack(job) {
+  const out = {}, q = job.quality ? spectrumQuality(job.data, job.sr) : null;
+  const by = Math.max(1, Math.round(job.sr / ANALYSIS_SR)), sr = job.sr / by, x = shiftAudio(decimate(job.data, by), sr, job.off || 0);
+  out.dur = x.length / sr; out.fr = frameEnergies(x, sr); out.on = onsets(out.fr);
+  out.tex = barTexture(x, sr, job.bars.filter(t => t <= out.dur + 0.05)); out.q = q;
+  out.fit = job.check ? fitGrid(out.fr, job.rb) : null;
+  return out;
+}
+
+/* ---------- learning from your cues ---------- */
+// T: tested tracks as in dropExamples. Every track is judged by weights that never saw it (5 rounds, a different fifth held back each time),
+// so the numbers are honest. Tries learning drop 2 only, and both drops, against the built-in finder.
+function trainDrops(T, tell) {
+  const ex = T.map(dropExamples), l2 = T.length < 60 ? 0.2 : T.length < 200 ? 0.1 : 0.03, K = 5, fold = T.map((_, i) => (i * 7919 + 13) % T.length % K), n2 = T.filter(t => t.u2 != null).length;
+  const learn = (idx, both) => {
+    const a = idx.map(i => ex[i].first).filter(Boolean), b = idx.map(i => ex[i].second).filter(Boolean);
+    return { first: both && a.length >= 15 ? learnRanking(a, l2, 300) : null, second: b.length >= 15 ? learnRanking(b, l2, 300) : DROP_MODEL.second };
+  };
+  const tally = () => ({ h1: 0, h2: 0 }), add = (s, t, m) => { const r = findDrops(t.E, t.L, t.group, null, t.ph, m); s.h1 += r.d1 === t.u1; if (t.u2 != null) s.h2 += r.d2 === t.u2; };
+  const now = tally(), second = tally(), both = tally();
+  for (const t of T) add(now, t, DROP_MODEL);
+  for (let k = 0; k < K; k++) {
+    const tr = [], te = []; fold.forEach((f, i) => (f === k ? te : tr).push(i));
+    const m = learn(tr, true), m2 = { first: null, second: m.second };
+    for (const i of te) { add(second, T[i], m2); add(both, T[i], m); }
+    if (tell) tell((k + 1) / (K + 1));
+  }
+  const pct = s => ({ d1: s.h1 / T.length, d2: n2 ? s.h2 / n2 : 0, all: (s.h1 + s.h2) / (T.length + n2) });
+  const useBoth = both.h1 + both.h2 > second.h1 + second.h2, m = learn(T.map((_, i) => i), useBoth);
+  return { before: pct(now), after: pct(useBoth ? both : second), model: m, n: T.length, n2 };
+}
+
+/* ---------- running in the background ---------- */
+function engineRun(job, tell) {
+  if (job.kind === 'train') return trainDrops(job.tracks, tell);
+  if (job.chans) { job.data = mixdown(job.chans); job.chans = null; }
+  if (job.kind === 'frames') { const by = Math.max(1, Math.round(job.sr / ANALYSIS_SR)), sr = job.sr / by; return frameEnergies(shiftAudio(decimate(job.data, by), sr, job.off || 0), sr); }
+  return analyseTrack(job);
+}
+function engineBuffers(v, out = []) { if (ArrayBuffer.isView(v)) out.push(v.buffer); else if (v && typeof v === 'object') for (const k in v) engineBuffers(v[k], out); return out; }
+if (typeof WorkerGlobalScope !== 'undefined') self.onmessage = e => {
+  const { id, job } = e.data;
+  try { const r = engineRun(job, p => postMessage({ id, p })); postMessage({ id, r }, [...new Set(engineBuffers(r))]); }
+  catch (err) { postMessage({ id, err: (err && err.message) || String(err) }); }
+};
+</script>
 <script>
 (() => {
 'use strict';
@@ -884,334 +1446,66 @@ function buildGrid(el, duration) {
 }
 
 /* ---------- audio decoding ---------- */
-const ANALYSIS_SR = 11025;
 function offlineCtx(sr) {
   const C = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   for (const rate of [sr, 22050, 44100]) { try { return new C(1, 1, rate); } catch {} }
   throw new Error('This browser can’t decode audio.');
 }
-function mixdown(ab) {
-  const n = ab.length, c = ab.numberOfChannels;
-  if (c === 1) return ab.getChannelData(0);
-  const out = new Float32Array(n);
-  for (let ch = 0; ch < c; ch++) { const d = ab.getChannelData(ch); for (let i = 0; i < n; i++) out[i] += d[i]; }
-  const k = 1 / c; for (let i = 0; i < n; i++) out[i] *= k;
-  return out;
+// What a file really is, whatever it's called: 'mp3', 'aiff' or 'other'
+function audioKind(buf) {
+  if (buf.byteLength < 12) return 'other';
+  const s = String.fromCharCode(...new Uint8Array(buf, 0, 12));
+  return s.startsWith('FORM') ? 'aiff' : /^(RIFF|fLaC|OggS|RF64)/.test(s) || s.slice(4, 8) === 'ftyp' ? 'other' : 'mp3';
 }
-function ext80(dv, o) {
-  const se = dv.getUint16(o), sign = se & 0x8000 ? -1 : 1, e = se & 0x7fff;
-  const hi = dv.getUint32(o + 2), lo = dv.getUint32(o + 6);
-  if (!e && !hi && !lo) return 0;
-  return sign * (hi * Math.pow(2, e - 16383 - 31) + lo * Math.pow(2, e - 16383 - 63));
-}
-// Chrome can't decode AIFF natively, so read PCM AIFF / AIFF-C ourselves (mono, downsampled).
-function decodeAiff(buf, targetSr) {
-  const dv = new DataView(buf);
-  const str = (o, n) => String.fromCharCode.apply(null, new Uint8Array(buf, o, n));
-  if (dv.byteLength < 12 || str(0, 4) !== 'FORM') throw new Error('not aiff');
-  const form = str(8, 4);
-  if (form !== 'AIFF' && form !== 'AIFC') throw new Error('not aiff');
-  let p = 12, ch = 0, frames = 0, bits = 0, sr = 0, comp = 'NONE', data = -1;
-  while (p + 8 <= dv.byteLength) {
-    const id = str(p, 4), size = dv.getUint32(p + 4), body = p + 8;
-    if (id === 'COMM') { ch = dv.getInt16(body); frames = dv.getUint32(body + 2); bits = dv.getInt16(body + 6); sr = ext80(dv, body + 8); if (form === 'AIFC' && size >= 22) comp = str(body + 18, 4); }
-    else if (id === 'SSND') data = body + 8 + dv.getUint32(body);
-    p = body + size + (size & 1);
-  }
-  if (!ch || !frames || !sr || data < 0) throw new Error('bad aiff');
-  const isFloat = comp === 'fl32' || comp === 'FL32';
-  if (!['NONE', 'twos', 'sowt', 'fl32', 'FL32'].includes(comp)) throw new Error('compressed aiff');
-  const le = comp === 'sowt', bps = isFloat ? 4 : Math.ceil(bits / 8), fb = bps * ch;
-  frames = Math.min(frames, Math.floor((dv.byteLength - data) / fb));
-  const ratio = Math.max(1, sr / targetSr), outLen = Math.floor(frames / ratio);
-  const out = new Float32Array(outLen), cnt = new Float32Array(outLen);
-  const scale = isFloat ? 1 / ch : 1 / (Math.pow(2, bps * 8 - 1) * ch);
-  let o = data;
-  for (let i = 0; i < frames; i++) {
-    let s = 0;
-    for (let c = 0; c < ch; c++) {
-      let v;
-      if (isFloat) v = dv.getFloat32(o, false);
-      else if (bps === 2) v = dv.getInt16(o, le);
-      else if (bps === 3) v = le ? (dv.getUint8(o) | (dv.getUint8(o + 1) << 8) | (dv.getInt8(o + 2) << 16)) : ((dv.getInt8(o) << 16) | (dv.getUint8(o + 1) << 8) | dv.getUint8(o + 2));
-      else if (bps === 4) v = dv.getInt32(o, le);
-      else v = dv.getInt8(o);
-      s += v; o += bps;
-    }
-    const j = Math.floor(i / ratio);
-    if (j < outLen) { out[j] += s; cnt[j]++; }
-  }
-  for (let j = 0; j < outLen; j++) out[j] = cnt[j] ? (out[j] / cnt[j]) * scale : 0;
-  return { data: out, sr: sr / ratio };
-}
-async function decodeForAnalysis(file) {
-  const buf = await file.arrayBuffer();
-  if (/\.aiff?$/i.test(file.name)) { try { return decodeAiff(buf, ANALYSIS_SR); } catch {} }
-  const ctx = offlineCtx(ANALYSIS_SR);
+const LONG_MIX = 900;  // seconds: anything longer is decoded at the low rate only, to keep memory down
+const decodeWith = (ctx, buf) => new Promise((res, rej) => { const pr = ctx.decodeAudioData(buf, res, rej); if (pr && pr.then) pr.then(res, rej); });
+// One decode per track: each channel's audio, plus how far its clock is from Rekordbox's (see "MP3 timing" in the engine).
+async function decodeTrack(buf, name, seconds) {
+  const rate = seconds > LONG_MIX ? ANALYSIS_SR : FULL_SR;
+  const what = audioKind(buf);
+  if (what === 'aiff') { try { const d = decodeAiff(buf, rate); return { chans: [d.data], sr: d.sr, dur: d.data.length / d.sr, off: 0 }; } catch {} }
+  const top = what === 'mp3' ? buf.slice(0, 4 << 20) : null, ctx = offlineCtx(rate);
   let ab;
-  try {
-    ab = await new Promise((res, rej) => { const pr = ctx.decodeAudioData(buf, res, rej); if (pr && pr.then) pr.then(res, rej); });
-  } catch {
-    const ext = (file.name.split('.').pop() || '').toUpperCase();
+  try { ab = await decodeWith(ctx, buf); } catch {
+    const ext = (name.match(/\.(\w{2,4})$/) || ['', 'audio'])[1].toUpperCase();
     throw new Error('This browser couldn’t decode this ' + ext + ' file. Chrome handles MP3, WAV, AIFF, FLAC and M4A.');
   }
-  return { data: mixdown(ab), sr: ab.sampleRate };
+  return { chans: Array.from({ length: Math.min(2, ab.numberOfChannels) }, (_, c) => ab.getChannelData(c)), sr: ab.sampleRate, dur: ab.duration, off: top ? rekordboxOffset(top, '.mp3', ab.duration) : 0 };
 }
 
-/* ---------- analysis ---------- */
-function biquad(x, sr, type, f, q) {
-  q = q || Math.SQRT1_2;
-  const w = 2 * Math.PI * f / sr, c = Math.cos(w), al = Math.sin(w) / (2 * q);
-  let b0, b1;
-  if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; } else { b0 = (1 + c) / 2; b1 = -(1 + c); }
-  const a0 = 1 + al, B0 = b0 / a0, B1 = b1 / a0, B2 = b0 / a0, A1 = (-2 * c) / a0, A2 = (1 - al) / a0;
-  const y = new Float32Array(x.length);
-  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-  for (let i = 0; i < x.length; i++) { const xi = x[i], yi = B0 * xi + B1 * x1 + B2 * x2 - A1 * y1 - A2 * y2; y[i] = yi; x2 = x1; x1 = xi; y2 = y1; y1 = yi; }
-  return y;
+/* ---------- the engine, in the background ---------- */
+// The heavy maths runs in workers so the page stays smooth. They run the same script the page has.
+const crew = { size: Math.max(1, Math.min((navigator.deviceMemory || 4) >= 8 ? 4 : 2, Math.floor((navigator.hardwareConcurrency || 4) / 2))), all: [], idle: [], queue: [], jobs: new Map(), id: 0, url: null, off: false };
+function crewWorker() {
+  if (!crew.url) crew.url = URL.createObjectURL(new Blob([$('#engine').textContent], { type: 'text/javascript' }));
+  const w = new Worker(crew.url);
+  w.onmessage = e => {
+    const j = crew.jobs.get(e.data.id); if (!j) return;
+    if (e.data.p != null) { if (j.tell) j.tell(e.data.p); return; }
+    crew.jobs.delete(e.data.id); crew.idle.push(w); crewNext();
+    if (e.data.err != null) j.rej(new Error(e.data.err)); else j.res(e.data.r);
+  };
+  w.onerror = () => {  // couldn't start: do the work on the page instead
+    crew.off = true;
+    for (const [id, j] of crew.jobs) if (j.w === w) { crew.jobs.delete(id); j.rej(new Error('The analysis stopped. Press Reload to try again.')); }
+  };
+  crew.all.push(w); return w;
 }
-function barFeatures(x, sr, bars) {
-  const lo = biquad(biquad(x, sr, 'lp', 110), sr, 'lp', 110);
-  const hi = biquad(x, sr, 'hp', 2500);
-  const nb = bars.length - 1, L = new Float32Array(nb), H = new Float32Array(nb);
-  for (let i = 0; i < nb; i++) {
-    const s = Math.max(0, Math.round(bars[i] * sr)), e = Math.min(x.length, Math.round(bars[i + 1] * sr));
-    let a = 0, b = 0;
-    for (let j = s; j < e; j++) { a += lo[j] * lo[j]; b += hi[j] * hi[j]; }
-    const n = Math.max(1, e - s); L[i] = Math.sqrt(a / n); H[i] = Math.sqrt(b / n);
+function crewNext() {
+  while (crew.queue.length) {
+    const w = crew.idle.pop() || (crew.all.length < crew.size ? crewWorker() : null); if (!w) return;
+    const j = crew.queue.shift(); j.w = w; crew.jobs.set(j.id, j);
+    w.postMessage({ id: j.id, job: j.job }, (j.job.chans || []).map(c => c.buffer));  // handed over, not copied
   }
-  return { L, H };
 }
-function normalise(a) {
-  const s = Array.from(a).sort((x, y) => x - y);
-  const ref = s[Math.floor(s.length * 0.9)] || s[s.length - 1] || 0;
-  const out = new Float32Array(a.length);
-  for (let i = 0; i < a.length; i++) out[i] = ref > 0 ? Math.min(1.25, a[i] / ref) : 0;
-  return out;
-}
-// L = per-bar sub-bass level (1 ≈ a full drop). A drop is where the sub jumps from low to full,
-// preferably on an 8- or 16-bar phrase line. Drop 1 = the first strong jump; drop 2 = the strongest
-// jump after a breakdown at least 16–24 bars later.
-// The drop finder's thresholds. Defaults are hand-set; the Accuracy tab can tune them against your own cues.
-const DROP_DEFAULTS = { quiet: 0.55, quietMul: 0.4, ph8: 0.93, ph4: 0.78, phOff: 0.55, full1: 0.82, full2: 0.75, thr1: 0.45, thr2: 0.4, gapDnb: 24, gapUkg: 16, lim: 0.65, breakLvl: 0.6, dipLvl: 0.35 };
-function dropParams() { const t = settings && settings.dropParams; return t ? Object.assign({}, DROP_DEFAULTS, t) : DROP_DEFAULTS; }
-function detectDrops(L, group, P) {
-  P = P || dropParams();
-  const nb = L.length, res = { d1: null, d2: null, c1: 0, c2: 0, phase: 0, lvl: 0 };
-  if (nb < 20) return res;
-  const mean = (a, b) => { a = Math.max(0, a); b = Math.min(nb, b); let s = 0; for (let i = a; i < b; i++) s += L[i]; return b > a ? s / (b - a) : 0; };
-  const raw = new Float32Array(nb), contrast = new Float32Array(nb);
-  for (let b = 4; b < nb - 4; b++) {
-    const pre = mean(b - 4, b), post = mean(b, b + 8), c = post - pre, sharp = L[b] - L[b - 1];
-    let v = 0.55 * c + 0.45 * sharp;
-    if (post < P.quiet) v *= P.quietMul;
-    raw[b] = v; contrast[b] = c;
-  }
-  const ph = new Float64Array(8);
-  for (let b = 0; b < nb; b++) if (raw[b] > 0) ph[b % 8] += raw[b] * raw[b];
-  let p = 0; for (let i = 1; i < 8; i++) if (ph[i] > ph[p]) p = i;
-  if (p !== 0 && ph[p] < 1.4 * ph[0]) p = 0;
-  const w = b => { const k = (((b - p) % 16) + 16) % 16; return k === 0 ? 1 : k === 8 ? P.ph8 : k % 4 === 0 ? P.ph4 : P.phOff; };
-  const s = new Float32Array(nb);
-  for (let b = 0; b < nb; b++) s[b] = raw[b] * w(b);
-  const peak = b => s[b] > 0 && s[b] >= s[b - 1] && s[b] >= s[b + 1];
-  // A drop lands on the track's full level. Intros often bring the drums and some bass in early,
-  // which is a big jump too, but the 16 bars after it sit well below the real drops.
-  const sustained = [];
-  for (let b = 0; b + 8 <= nb; b++) sustained.push(mean(b, b + 16));
-  const sortedSus = sustained.slice().sort((x, y) => x - y);
-  const top = sortedSus[Math.floor(sortedSus.length * 0.95)] || sortedSus[sortedSus.length - 1] || 1;
-  const full = (b, k) => mean(b, b + 16) >= k * top;
-  const lim = Math.min(nb - 8, Math.ceil(nb * P.lim));
-  let maxQ = 0; for (let b = 4; b < lim; b++) if (full(b, P.full1)) maxQ = Math.max(maxQ, s[b]);
-  const thrQ = Math.max(0.12, P.thr1 * maxQ);
-  for (let b = 4; b < lim; b++) if (peak(b) && full(b, P.full1) && s[b] >= thrQ) { res.d1 = b; break; }
-  if (res.d1 == null) {  // nothing reaches full level clearly: fall back to the first strong jump
-    let maxS = 0; for (let b = 4; b < nb - 8; b++) maxS = Math.max(maxS, s[b]);
-    const thr = Math.max(0.15, 0.5 * maxS);
-    for (let b = 4; b < lim; b++) if (peak(b) && s[b] >= thr) { res.d1 = b; res.weak = true; break; }
-  }
-  res.phase = p;
-  if (res.d1 == null) return res;
-  const gap = Math.round(group === 'ukg' ? P.gapUkg : P.gapDnb);
-  let best = -1, bestS = 0;
-  for (let b = res.d1 + gap; b < nb - 6; b++) {
-    if (!peak(b)) continue;
-    const before = mean(b - 8, b);
-    let dip = Infinity; for (let i = res.d1 + 8; i < b; i++) dip = Math.min(dip, L[i]);
-    if (before > P.breakLvl && dip > P.dipLvl) continue;
-    if (!full(b, P.full2)) continue;
-    if (s[b] >= Math.max(0.12, P.thr2 * s[res.d1]) && s[b] > bestS) { best = b; bestS = s[b]; }
-  }
-  if (best >= 0) res.d2 = best;
-  res.c1 = contrast[res.d1]; res.c2 = res.d2 != null ? contrast[res.d2] : 0;
-  const al = b => ((((b - p) % 8) + 8) % 8) === 0;
-  const lv = (c, b) => (c >= 0.45 && al(b)) ? 2 : (c >= 0.25 ? 1 : 0);
-  res.lvl = Math.min(lv(res.c1, res.d1), res.d2 != null ? lv(res.c2, res.d2) : 1);
-  if (res.weak) res.lvl = Math.min(res.lvl, 1);
-  return res;
+function engine(job, tell) {
+  if (!crew.off && typeof Worker !== 'undefined') try { if (!crew.all.length) crew.idle.push(crewWorker()); } catch { crew.off = true; }
+  if (crew.off || typeof Worker === 'undefined') return new Promise(res => setTimeout(res, 0)).then(() => engineRun(job, tell));
+  return new Promise((res, rej) => { crew.queue.push({ id: ++crew.id, job, tell, res, rej }); crewNext(); });
 }
 const aligned = (r, b) => ((((b - (r.phase || 0)) % 8) + 8) % 8) === 0;
 
-/* ---------- bass texture: how dense and noisy the mid-range is, per bar ---------- */
-function fftPow(re, im) {  // in place radix-2, returns nothing; re/im length power of two
-  const n = re.length;
-  for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
-  for (let len = 2; len <= n; len <<= 1) {
-    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
-    for (let i = 0; i < n; i += len) {
-      let cr = 1, ci = 0;
-      for (let k = 0; k < len / 2; k++) {
-        const ar = re[i + k], ai = im[i + k], br = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci, bi = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr;
-        re[i + k] = ar + br; im[i + k] = ai + bi; re[i + k + len / 2] = ar - br; im[i + k + len / 2] = ai - bi;
-        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
-      }
-    }
-  }
-}
-// For each bar: flatness (noisy vs tonal) and density (how many frequencies are busy) between 100 Hz and 2.5 kHz.
-// Distorted reese, growls and wobbles score high on both; liquid basslines, pads and vocals score low.
-function barTexture(x, sr, bars) {
-  const N = 1024, nb = bars.length - 1, flat = new Float32Array(nb), dens = new Float32Array(nb);
-  const lo = Math.max(1, Math.floor(100 / sr * N)), hi = Math.min(N / 2 - 1, Math.ceil(2500 / sr * N));
-  const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
-  const re = new Float32Array(N), im = new Float32Array(N);
-  for (let b = 0; b < nb; b++) {
-    const s0 = Math.round(bars[b] * sr), s1 = Math.round(bars[b + 1] * sr);
-    let fsum = 0, dsum = 0, cnt = 0;
-    for (let w = 0; w < 6; w++) {
-      const st = Math.round(s0 + (w + 0.5) / 6 * (s1 - s0) - N / 2);
-      if (st < 0 || st + N > x.length) continue;
-      for (let i = 0; i < N; i++) { re[i] = x[st + i] * win[i]; im[i] = 0; }
-      fftPow(re, im);
-      let lg = 0, ar = 0, mx = 0;
-      const pw = new Float32Array(hi - lo + 1);
-      for (let k = lo; k <= hi; k++) { const v = re[k] * re[k] + im[k] * im[k] + 1e-12; pw[k - lo] = v; lg += Math.log(v); ar += v; if (v > mx) mx = v; }
-      const m = pw.length; if (ar <= m * 1e-11) continue;
-      fsum += Math.exp(lg / m) / (ar / m);
-      let busy = 0; const th = mx * 0.003; for (let k = 0; k < m; k++) if (pw[k] > th) busy++;  // within 25 dB of the loudest
-      dsum += busy / m; cnt++;
-    }
-    flat[b] = cnt ? fsum / cnt : 0; dens[b] = cnt ? dsum / cnt : 0;
-  }
-  return { flat, dens };
-}
-
 /* ---------- beat grid check and fix ---------- */
-// The audio is reduced to ~6 ms frames of band energy, kept per track, so grid changes re-run instantly.
-const HOP = 64;
-function frameEnergies(x, sr) {
-  const lo = biquad(biquad(x, sr, 'lp', 110), sr, 'lp', 110);
-  const mid = biquad(biquad(x, sr, 'hp', 150), sr, 'lp', 3000);
-  const hi = biquad(x, sr, 'hp', 2500);
-  const bass = biquad(biquad(biquad(x, sr, 'hp', 130), sr, 'hp', 130), sr, 'lp', 600);  // bassline harmonics, above the sub
-  const n = Math.floor(x.length / HOP);
-  const L = new Float32Array(n), M = new Float32Array(n), H = new Float32Array(n), B = new Float32Array(n);
-  for (let f = 0; f < n; f++) {
-    let a = 0, b = 0, c = 0, d = 0;
-    for (let j = f * HOP, e = j + HOP; j < e; j++) { a += lo[j] * lo[j]; b += mid[j] * mid[j]; c += hi[j] * hi[j]; d += bass[j] * bass[j]; }
-    L[f] = a / HOP; M[f] = b / HOP; H[f] = c / HOP; B[f] = d / HOP;
-  }
-  return { L, M, H, B, fps: sr / HOP };
-}
-// Rises in one band's energy, scaled so an average hit is 1.
-function bandOnsets(band) {
-  const n = band.length, d = new Float32Array(n); let sum = 0, cnt = 0;
-  for (let f = 1; f < n; f++) { const v = Math.sqrt(band[f]) - Math.sqrt(band[f - 1]); if (v > 0) { d[f] = v; sum += v; cnt++; } }
-  const m = cnt ? sum / cnt : 1;
-  for (let f = 0; f < n; f++) d[f] /= m;
-  return d;
-}
-// Where drum hits start: kick (sub), snare (mids) and, optionally, hats.
-function onsets(fr, hatWeight = 0.5) {
-  const n = fr.L.length, out = new Float32Array(n);
-  for (const [band, w] of [[fr.L, 1], [fr.M, 1], [fr.H, hatWeight]]) {
-    if (!w) continue;
-    const d = bandOnsets(band);
-    for (let f = 0; f < n; f++) out[f] += w * d[f];
-  }
-  return out;
-}
-// Fold the hits onto one beat at a given BPM: a sharp peak means the tempo is right, and its position is the beat.
-const BINS = 96;
-function foldScore(on, fps, bpm) {
-  const P = 60 / bpm * fps, hist = new Float64Array(BINS);
-  for (let f = 0; f < on.length; f++) { const v = on[f]; if (v > 0) hist[Math.floor(((f / P) % 1) * BINS)] += v; }
-  const sm = i => hist[(i + BINS - 1) % BINS] * 0.5 + hist[i] + hist[(i + 1) % BINS] * 0.5;
-  let best = 0, bi = 0, tot = 0;
-  for (let i = 0; i < BINS; i++) { tot += hist[i]; const v = sm(i); if (v > best) { best = v; bi = i; } }
-  const a = sm((bi + BINS - 1) % BINS), c = sm((bi + 1) % BINS), den = a - 2 * best + c;
-  const frac = den ? Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den)) : 0;
-  return { score: best / (2 * tot / BINS || 1), phase: ((((bi + frac + 0.5) / BINS) % 1) + 1) % 1 * 60 / bpm };
-}
-// Compare Rekordbox's constant grid with the audio. Returns the best-fitting grid and how it differs.
-function fitGrid(fr, on, rb) {
-  on = onsets(fr, 0);  // kicks and snares only: hats on the off-beats would pull the grid half a beat out
-  const fps = fr.fps, base = foldScore(on, fps, rb.bpm);
-  let best = Object.assign({ bpm: rb.bpm }, base);
-  for (let k = -50; k <= 50; k++) {
-    if (!k) continue;
-    const bpm = Math.round(rb.bpm * 100 + k) / 100, f = foldScore(on, fps, bpm);
-    if (f.score > best.score) best = Object.assign({ bpm }, f);
-  }
-  if (best.bpm !== rb.bpm && (Math.abs(best.bpm - rb.bpm) < 0.02 || best.score < base.score * 1.04)) best = Object.assign({ bpm: rb.bpm }, base);
-  if (best.score < 1.5) return null;  // no steady beat to lock onto
-  const per = 60 / best.bpm, dur = fr.L.length / fps;
-  const phase = best.phase + 0.5 / fps;
-  const b0 = ((phase % per) + per) % per;  // earliest beat
-  const nbt = Math.floor((dur - b0) / per);
-  // Which of the four beats is the downbeat? Big bass entries (drops) land on it.
-  const LB = new Float32Array(nbt);
-  for (let j = 0; j < nbt; j++) {
-    const s = Math.round((b0 + j * per) * fps), e = Math.round((b0 + (j + 1) * per) * fps);
-    let a = 0; for (let f = s; f < e && f < fr.L.length; f++) a += fr.L[f];
-    LB[j] = Math.sqrt(a / Math.max(1, e - s));
-  }
-  const ln = normalise(LB), votes = [0, 0, 0, 0];
-  const avg = (a, b) => { let t = 0; for (let i = a; i < b; i++) t += ln[i]; return t / (b - a); };
-  for (let j = 4; j < nbt - 8; j++) {
-    const after = avg(j, j + 8); if (after < 0.55) continue;
-    const v = 0.5 * (after - avg(j - 4, j)) + 0.5 * (ln[j] - ln[j - 1]);
-    if (v > 0.3) votes[j % 4] += v * v;
-  }
-  // Kick or snare on each beat? In DnB and garage the snare is on 2 and 4, so the downbeat must be a kick beat.
-  const lo = bandOnsets(fr.L), mi = bandOnsets(fr.M), reach = Math.max(2, Math.round(0.03 * fps));
-  const K = [0, 0, 0, 0], S = [0, 0, 0, 0];
-  for (let j = 0; j < nbt; j++) {
-    const f0 = Math.round((b0 + j * per) * fps) - 1;
-    let k = 0, sn = 0;
-    for (let f = Math.max(0, f0); f <= f0 + reach && f < lo.length; f++) { if (lo[f] > k) k = lo[f]; if (mi[f] > sn) sn = mi[f]; }
-    K[j % 4] += k; S[j % 4] += sn;
-  }
-  const kt = K.reduce((a, b) => a + b, 0) || 1, st = S.reduce((a, b) => a + b, 0) || 1;
-  const ks = K.map((k, i) => k / kt - S[i] / st);  // how kick-like, versus snare-like, each beat is
-  const even = ks[0] + ks[2], odd = ks[1] + ks[3];
-  const kickBeats = Math.abs(even - odd) > 0.08 ? (even > odd ? [0, 2] : [1, 3]) : [0, 1, 2, 3];
-  const rbIdx = Math.round((rb.first - b0) / per), rbPh = ((rbIdx % 4) + 4) % 4;
-  const strong = (a, b) => votes[a] > 0.2 && votes[a] > 2 * votes[b];
-  let win;
-  if (kickBeats.includes(rbPh)) {
-    // Rekordbox's downbeat is on a kick: keep it unless the drops clearly land on a different kick beat.
-    win = rbPh;
-    for (const c of kickBeats) if (c !== rbPh && strong(c, rbPh)) win = c;
-  } else {
-    // Rekordbox's downbeat is on a snare: move to whichever kick beat the drops land on, else the stronger kick.
-    const [a, c] = kickBeats;
-    win = strong(a, c) ? a : strong(c, a) ? c : (K[a] >= K[c] ? a : c);
-  }
-  const first = b0 + win * per;
-  const g = { bpm: best.bpm, first, score: best.score };
-  const d = describeGrid(rb, g);
-  g.changed = Math.abs(d.ms) > 12 || d.beats !== 0 || d.tempo;
-  return Object.assign(g, d);
-}
-// How grid g differs from Rekordbox's: downbeat shift in beats, fine shift in ms, BPM change.
-function describeGrid(rb, g) {
-  const per = 60 / g.bpm, bar = 4 * per;
-  let d = (g.first - rb.first) % bar; if (d > bar / 2) d -= bar; if (d < -bar / 2) d += bar;
-  const beats = Math.round(d / per), ms = Math.round((d - beats * per) * 1000);
-  return { beats, ms, tempo: Math.abs(g.bpm - rb.bpm) >= 0.005 };
-}
 function gridText(rb, g) {
   const d = describeGrid(rb, g), out = [];
   if (d.beats) out.push('downbeat moved ' + Math.abs(d.beats) + (Math.abs(d.beats) > 1 ? ' beats ' : ' beat ') + (d.beats > 0 ? 'later' : 'earlier'));
@@ -1220,40 +1514,35 @@ function gridText(rb, g) {
   return out.join(', ') || 'same as Rekordbox’s';
 }
 const fitAsGrid = f => ({ bpm: f.bpm, first: f.first });
-function constBars(bpm, first, dur) {
-  const bl = 240 / bpm, bars = [];
-  for (let t = ((first % bl) + bl) % bl; t + bl <= dur + 0.05; t += bl) bars.push(t);
-  if (bars.length) bars.push(bars[bars.length - 1] + bl);
-  return bars;
-}
-function barFeaturesFromFrames(fr, bars) {
-  const nb = bars.length - 1, L = new Float32Array(nb), H = new Float32Array(nb);
-  for (let i = 0; i < nb; i++) {
-    const s = Math.max(0, Math.round(bars[i] * fr.fps)), e = Math.min(fr.L.length, Math.round(bars[i + 1] * fr.fps));
-    let a = 0, b = 0; for (let f = s; f < e; f++) { a += fr.L[f]; b += fr.H[f]; }
-    const n = Math.max(1, e - s); L[i] = Math.sqrt(a / n); H[i] = Math.sqrt(b / n);
-  }
-  return { L, H };
-}
 function rbGrid(r) { return { bpm: r.rb.bpm, first: r.rb.bars[0] }; }
 function currentGrid(r) { return r.grid || rbGrid(r); }
+// Rekordbox's phrases as [bar, letter], counted on the bars in use
+function phraseBars(ph, bars) {
+  if (!ph || !ph.length || bars.length < 3) return null;
+  const bl = (bars[bars.length - 1] - bars[0]) / (bars.length - 1);
+  return ph.map(([t, k]) => [Math.round((t - bars[0]) / bl), k]);
+}
+// Weights learned on the Accuracy page, if you switched them on; otherwise the built-in ones
+let learned = null;
+const dropModel = () => (learned && learned.model) || DROP_MODEL;
+const loadLearned = api('/api/kv/drop-model').then(j => { if (j && j.model && j.model.second) learned = j; }).catch(() => {});
 // Rebuild bars from the current grid. Drops are found again, unless you moved them, then they keep their place in time.
 function regrid(r) {
   const keep = r.edited && r.bars ? [r.d1, r.d2].map(d => d == null ? null : r.bars[d]) : null;
   r.bars = r.grid ? constBars(r.grid.bpm, r.grid.first, r.dur) : r.rb.bars;
   r.bpm = r.grid ? r.grid.bpm : r.rb.bpm;
   r.half = !r.grid && r.rb.half;
-  const { L, H } = barFeaturesFromFrames(r.fr, r.bars);
-  r.L = normalise(L); r.H = normalise(H);
+  r.E = barEnergies(r.fr, r.bars);
+  r.L = normalise(r.E.L.map(Math.sqrt)); r.H = normalise(r.E.H.map(Math.sqrt));
   if (keep) {
     const near = t => { if (t == null) return null; let bi = 0; for (let i = 0; i < r.bars.length - 1; i++) if (Math.abs(r.bars[i] - t) < Math.abs(r.bars[bi] - t)) bi = i; return bi; };
     r.d1 = near(keep[0]); r.d2 = near(keep[1]);
     if (r.d2 != null && r.d2 <= r.d1) r.d2 = null;
-  } else Object.assign(r, detectDrops(r.L, groupOf(r).g));
+  } else Object.assign(r, findDrops(r.E, r.L, groupOf(r).g, null, phraseBars(r.phrases, r.bars), dropModel()));
 }
 function setGrid(r, g, src) {
   stopPlay();
-  r.grid = g; r.gridSrc = src; r.gridSeen = true;
+  r.grid = g; r.gridSrc = src; r.gridSeen = true; r.gridPick = true;
   regrid(r); renderRow(r); updateTally(); updateSave();
 }
 
@@ -1435,7 +1724,8 @@ function flagsFor(r) {
   return f;
 }
 function bigGridFix(r) { return r.gridSrc === 'auto' && r.fit && (r.fit.beats !== 0 || r.fit.tempo) && !r.gridSeen; }
-function needsLook(r) { return r.status !== 'done' ? r.status !== 'waiting' && r.status !== 'analysing' : !r.skip && !r.ok && ((!r.edited && (r.lvl < 2 || r.d1 == null)) || bigGridFix(r)); }
+const hintShift = r => r.fit && r.fit.hint && !r.gridPick ? r.fit.hint : 0;  // the evidence leans to another beat, but not enough to move it
+function needsLook(r) { return r.status !== 'done' ? r.status !== 'waiting' && r.status !== 'analysing' : !r.skip && !r.ok && ((!r.edited && (r.lvl < 2 || r.d1 == null)) || bigGridFix(r) || (hintShift(r) && !r.gridSeen)); }
 
 /* ---------- rendering ---------- */
 const list = $('#list');
@@ -1572,6 +1862,13 @@ function renderGridLine(r) {
   else if (r.fit) txt = 'Rekordbox’s grid matches the beat.';
   else if (kids(r.el, 'TEMPO').length > 1) txt = 'Rekordbox’s grid has tempo changes, so it’s used as it is.';
   else txt = 'Rekordbox’s grid. No steady beat to check it against.';
+  const hs = hintShift(r);
+  if (hs) {
+    if (!cls) cls = 'off';
+    const might = 'the 1 might be ' + (Math.abs(hs) === 1 ? 'a beat ' + (hs > 0 ? 'later' : 'earlier') : 'two beats out') + '. Have a listen.';
+    txt = r.gridSrc === 'rekordbox' && !r.fit.changed ? 'Rekordbox’s grid is on the beat, but ' + might : txt + ' T' + might.slice(1);
+    act = h('span', { class: 'row', style: 'gap:6px' }, act, h('button', { class: 'chip small', type: 'button', onclick: () => { const g = currentGrid(r); setGrid(r, { bpm: g.bpm, first: g.first + hs * 60 / g.bpm }, 'manual'); } }, 'Move it ' + (Math.abs(hs) === 1 ? 'a beat' : 'two beats')));
+  }
   return h('div', { class: 'gridline ' + cls }, h('span', { class: 'label', text: 'Grid' }), h('span', { class: 'gtxt', text: txt }), act,
     h('button', { class: 'chip small ghost', type: 'button', 'aria-expanded': String(!!r.gridOpen), onclick: () => { r.gridOpen = !r.gridOpen; if (r.gridOpen) r.gridSeen = true; renderRow(r); updateTally(); } }, r.gridOpen ? 'Close' : 'Adjust'));
 }
@@ -1701,7 +1998,8 @@ function afterEdit(r) { renderRow(r); updateTally(); updateSave(); }
 function cycleGroup(r) {
   const order = ['dnb', 'ukg', 'other'], cur = groupOf(r).g;
   r.groupSet = order[(order.indexOf(cur) + 1) % 3];
-  renderRow(r); updateSave();
+  if (r.status === 'done') regrid(r);  // drops are looked for a little differently in garage
+  renderRow(r); updateTally(); updateSave();
 }
 
 /* ---------- setup panels ---------- */
@@ -1749,6 +2047,7 @@ function includedRows() {
   return base.filter(r => r.d1 != null || settings.order === 'vibe');
 }
 function updateSave() {
+  reviewSoon();
   const rows = includedRows(), btn = $('#saveBtn'), sum = $('#saveSummary');
   btn.disabled = !rows.length;
   const hint = $('#saveModeHint'); if (hint) hint.textContent = SAVE_HINTS[settings.save];
@@ -1801,77 +2100,174 @@ async function loadPlaylists(pickNewest) {
     if (!j.playlists.length) { sel.append(h('option', { value: '' }, 'No playlists in Rekordbox yet')); sel.disabled = true; st.textContent = ''; renderAll(); return; }
     for (const p of j.playlists) sel.append(h('option', { value: p.id }, p.path + (p.count != null ? ' (' + p.count + ')' : '') + (p.smart ? ' · smart' : '')));
     sel.disabled = false;
-    const keep = !pickNewest && j.playlists.some(p => p.id === cur);
+    const keep = !pickNewest && (j.playlists.some(p => p.id === cur) || (cur === '__fixes' && fixes && fixOption()));
     sel.value = keep ? cur : j.playlists[0].id;
     st.textContent = '';
+    fixOption();
     await openPlaylist(sel.value);
   } catch (e) {
     st.className = 'status err'; st.textContent = e.message;
   }
 }
 async function openPlaylist(id) {
-  if (!id || id === '__fixes') return;
-  stopPlay(); state.runId++; state.running = false;
-  if (state.plId !== id) state.manual = null;
-  const st = $('#plStatus'); st.className = 'status'; st.textContent = 'Loading the playlist…';
+  if (!id) return;
+  if (id === '__fixes') { if (fixes) try { await openTracks(fixes); } catch (e) { toast(e.message); } return; }
+  stopPlay(); leaveBatch();
+  const st = $('#plStatus'), run = state.runId; st.className = 'status'; st.textContent = 'Loading the playlist…';
   try {
-    const j = await api('/api/playlist/' + encodeURIComponent(id));
-    loadBatch(j, id);
-    $('#plSel').querySelector('option[value="__fixes"]')?.remove();
+    const [j, saved] = await Promise.all([api('/api/playlist/' + encodeURIComponent(id)), readReview(id)]);
+    if (run !== state.runId) return;  // another playlist was picked meanwhile
+    loadBatch(j, id, saved);
   } catch (e) {
+    if (run !== state.runId) return;
     st.className = 'status err'; st.textContent = e.message;
   }
 }
-function loadBatch(j, id, extra) {
+
+/* ---------- keeping your review work ---------- */
+// Anything you change in a batch is written to disk as you go, so closing the window or switching playlist loses nothing.
+// The last few batches also stay in memory, so going back to one doesn't analyse it again.
+const review = { id: null, rows: {}, order: null, sent: '', timer: 0, back: 0 };
+const shelf = new Map(), SHELF_TRACKS = 250;
+let fixes = null;  // tracks sent here from Accuracy or Health: { ids, name, remove }
+const reviewKey = id => 'review-' + (id === '__fixes' ? 'fixes' : String(id).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30));
+const readReview = id => api('/api/kv/' + reviewKey(id)).catch(() => null);
+function rowNote(r) {
+  const n = {};
+  if (r.edited) n.d = [r.d1, r.d2].map(d => d == null ? null : +r.bars[d].toFixed(3));
+  if (r.ok) n.ok = 1;
+  if (r.skip) n.skip = 1;
+  if (r.groupSet) n.g = r.groupSet;
+  if (r.gridPick) n.grid = r.grid ? { bpm: r.grid.bpm, first: +r.grid.first.toFixed(5), src: r.gridSrc } : 'rekordbox';
+  else if (r.gridSeen && r.fit && (r.fit.changed || r.fit.hint)) n.seen = 1;
+  return Object.keys(n).length ? n : null;
+}
+function applyNote(r, n) {
+  if (n.g) r.groupSet = n.g;
+  if (n.grid) {
+    let g = n.grid === 'rekordbox' ? null : { bpm: n.grid.bpm, first: n.grid.first };
+    if (g) { const d = describeGrid(rbGrid(r), g); if (!d.beats && !d.tempo && Math.abs(d.ms) < 4) g = null; }  // you've imported it since
+    r.grid = g; r.gridSrc = g ? n.grid.src : 'rekordbox'; r.gridPick = true; r.gridSeen = true;
+  }
+  if (n.g || n.grid) regrid(r);
+  if (n.d) {
+    const near = t => t == null ? null : r.bars.reduce((b, x, i) => i < r.bars.length - 1 && Math.abs(x - t) < Math.abs(r.bars[b] - t) ? i : b, 0);
+    r.d1 = near(n.d[0]); r.d2 = near(n.d[1]); r.edited = true;
+  }
+  r.ok = !!n.ok; r.skip = !!n.skip; if (n.seen) r.gridSeen = true;
+}
+function reviewBody() {
+  const rows = {};
+  for (const r of state.rows) { const n = r.status === 'done' ? rowNote(r) : review.rows[r.id]; if (n) rows[r.id] = n; }
+  review.rows = rows; review.order = state.manual || null;
+  const out = { v: 1, rows, order: review.order };
+  if (review.id === '__fixes' && fixes) out.fixes = fixes;
+  return JSON.stringify(out);
+}
+function reviewFlush(leaving) {
+  clearTimeout(review.timer); review.timer = 0;
+  if (review.id == null) return;
+  const body = reviewBody(); if (body === review.sent) return;
+  if (!review.sent && !Object.keys(review.rows).length && !review.order && review.id !== '__fixes') return;  // nothing changed yet
+  const was = review.sent; review.sent = body;
+  fetch('/api/kv/' + reviewKey(review.id), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Drop-Cuer': '1' }, body: body.slice(0, -1) + ',"when":' + Date.now() + '}', keepalive: !!leaving && body.length < 60000 })
+    .then(r => { if (!r.ok) throw 0; }).catch(() => { if (review.sent === body) review.sent = was || ' '; });
+}
+function reviewSoon() { if (review.id != null && !review.timer) review.timer = setTimeout(reviewFlush, 600); }
+function leaveBatch() {
+  reviewFlush();
+  state.runId++; state.running = false;
+  if (state.plId == null || !state.rows.some(r => r.status === 'done')) return;
+  shelf.delete(state.plId); shelf.set(state.plId, { rows: state.rows, manual: state.manual });
+  let n = 0; for (const [k, b] of [...shelf].reverse()) { n += b.rows.length; if (n > SHELF_TRACKS && k !== state.plId) shelf.delete(k); }
+}
+function showRestored(when) {
+  const p = $('#backNote'); p.textContent = ''; p.hidden = !review.back && !review.backOrder; if (p.hidden) return;
+  p.append(h('span', { text: 'Picked up where you left off' + (when ? ' on ' + new Date(when).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '') + ': ' + (review.back ? 'your changes to ' + plural(review.back, 'track', 'tracks') + (review.backOrder ? ' and your running order' : '') + ' are back. ' : 'your running order is back. ') }),
+    h('button', { class: 'linkbtn', type: 'button', onclick: startFresh }, 'Start fresh'), h('span', { text: ' instead' }));
+}
+function startFresh() {
+  stopPlay(); review.rows = {}; review.back = 0; review.backOrder = false; state.manual = null; showRestored();
+  for (const r of state.rows) {
+    r.skip = r.ok = r.edited = r.gridSeen = r.gridPick = r.gridOpen = false; r.groupSet = null;
+    if (r.status !== 'done') continue;
+    r.grid = settings.grid === 'auto' && r.fit && r.fit.changed ? fitAsGrid(r.fit) : null; r.gridSrc = r.grid ? 'auto' : 'rekordbox';
+    regrid(r);
+  }
+  renderAll(); toast('Back to what Drop Cuer found.');
+}
+/* tracks sent to Cue batch from another page */
+function fixOption() {
+  const sel = $('#plSel'); let o = sel.querySelector('option[value="__fixes"]');
+  if (!fixes) { if (o) o.remove(); return false; }
+  if (!o) { o = h('option', { value: '__fixes' }); sel.prepend(o); }
+  o.textContent = fixes.name + ' (' + fixes.ids.length + ')'; sel.disabled = false; return true;
+}
+async function openTracks(f) {
+  const same = fixes === f;
+  const j = await api('/api/tracks', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Drop-Cuer': '1' }, body: JSON.stringify({ ids: f.ids, name: f.name }) });
+  const saved = same ? await readReview('__fixes') : null;
+  stopPlay(); leaveBatch(); if (!same) shelf.delete('__fixes');
+  fixes = f; fixOption(); $('#plSel').value = '__fixes';
+  setView('cues');
+  loadBatch(j, '__fixes', saved, r => { r.fixRemove = (f.remove || {})[r.id] || []; });
+  reviewSoon();
+}
+const loadFixes = readReview('__fixes').then(j => { if (j && j.fixes && !j.fixes.saved && j.fixes.ids && j.fixes.ids.length && !fixes) { fixes = j.fixes; fixOption(); } });
+function loadBatch(j, id, saved, extra) {
     const st = $('#plStatus');
     const coll = parseCollection(j.xml);
     const p = coll.playlists[0];
-    const prev = state.plId === id ? new Map(state.rows.map(r => [r.id, r])) : new Map();
+    const kept = shelf.get(id), prev = new Map((kept ? kept.rows : []).map(r => [r.id, r])); shelf.delete(id);
+    const phrases = j.phrases || {}, notes = (saved && saved.rows) || {};
     const missing = new Map(j.missing.map(m => [m.id, m.path]));
     state.coll = coll; state.plId = id; state.plName = p ? p.name : 'batch';
+    state.manual = kept ? kept.manual : (saved && saved.order) || null;
     state.rows = (p ? p.els : []).map(el => {
       const tid = el.getAttribute('TrackID'), old = prev.get(tid);
-      if (old && old.status === 'done' && !missing.has(tid)) { old.el = el; return old; }
-      const r = makeRow(el);
+      if (old && old.status === 'done' && !missing.has(tid) && tempoSig(old.el) === tempoSig(el)) { old.el = el; return old; }  // same grid: no need to do it again
+      const r = makeRow(el); r.phrases = phrases[tid];
       if (missing.has(tid)) { r.status = 'nofile'; r.missingPath = missing.get(tid); }
       else { r.file = remoteFile(r); r.status = 'waiting'; }
       if (extra) extra(r);
       return r;
     });
     st.textContent = '';
+    review.id = id; review.rows = notes; review.order = state.manual;
+    const { when, ...was } = saved || {}; review.sent = saved ? JSON.stringify(was) : '';
+    review.back = kept ? 0 : state.rows.filter(r => r.status === 'waiting' && notes[r.id]).length; review.backOrder = !kept && !!state.manual;
+    showRestored(when);
     state.prog = null; updateProgress();
     renderAll();
     analyseAll();
 }
 
 /* ---------- run ---------- */
+const LANES = Math.max(2, crew.size);
+const tempoSig = el => kids(el, 'TEMPO').map(t => t.getAttribute('Inizio') + '@' + t.getAttribute('Bpm') + '/' + t.getAttribute('Battito')).join(' ');
 async function analyseCore(r) {
-    let file = r.file;
-    if (r.wantQ) { r.raw = null; file = { name: r.file.name, size: r.file.size, arrayBuffer: async () => { const b = await r.file.arrayBuffer(); try { r.raw = b.slice(0); } catch {} return b; } }; }
-    const { data, sr } = await decodeForAnalysis(file);
-    const dur = data.length / sr;
-    const rb = buildGrid(r.el, dur);
-    if (!rb || rb.bars.length < 2) throw new Error('Rekordbox hasn’t analysed this track yet. Let it finish, then press Reload.');
-    r.rb = rb; r.dur = dur; r.fr = frameEnergies(data, sr); r.on = onsets(r.fr);
-    r.tex = barTexture(data, sr, rb.bars); r.texBars = rb.bars;
-    // Only constant-tempo grids are checked; ones with tempo changes are left as Rekordbox made them.
-    r.fit = kids(r.el, 'TEMPO').length === 1 ? fitGrid(r.fr, r.on, rbGrid(r)) : null;
-    r.grid = settings.grid === 'auto' && r.fit && r.fit.changed ? fitAsGrid(r.fit) : null;
-    r.gridSrc = r.grid ? 'auto' : 'rekordbox'; r.gridSeen = false; r.gridOpen = false; r.edited = false; r.ok = false;
-    regrid(r);
-    if (r.bars.length < 24) throw new Error('Too short to find drops (' + Math.max(0, r.bars.length - 1) + ' bars).');
+  await loadLearned;
+  const { chans, sr, off, dur: secs } = await decodeTrack(await r.file.arrayBuffer(), r.fname, +r.el.getAttribute('TotalTime') || 0);
+  const rb = buildGrid(r.el, secs + off);
+  if (!rb || rb.bars.length < 2) throw new Error('Rekordbox hasn’t analysed this track yet. Let it finish, then press Reload.');
+  r.rb = rb; r.off = off;
+  // Only constant-tempo grids are checked; ones with tempo changes are left as Rekordbox made them.
+  const out = await engine({ chans, sr, off, bars: Float64Array.from(rb.bars), rb: rbGrid(r), check: kids(r.el, 'TEMPO').length === 1, quality: !!r.wantQ && sr >= 40000 });
+  r.dur = out.dur; r.fr = out.fr; r.on = out.on; r.tex = out.tex; r.texBars = rb.bars; r.fit = out.fit; r.q = gradeQuality(out.q, r);
+  r.grid = settings.grid === 'auto' && r.fit && r.fit.changed ? fitAsGrid(r.fit) : null;
+  r.gridSrc = r.grid ? 'auto' : 'rekordbox'; r.gridSeen = false; r.gridPick = false; r.gridOpen = false; r.edited = false; r.ok = false;
+  regrid(r);
+  if (r.bars.length < 24) throw new Error('Too short to find drops (' + Math.max(0, r.bars.length - 1) + ' bars).');
 }
 async function analyseRow(r) {
   r.status = 'analysing'; renderRow(r);
   r.wantQ = settings.quality !== 'off' && !r.example; r.q = null;
   try {
     await analyseCore(r);
-    if (r.wantQ && r.raw) { try { r.q = await checkQuality(r.raw, r); } catch { r.q = null; } }
+    const n = state.rows.includes(r) && review.rows[r.id]; if (n) applyNote(r, n);
     r.status = 'done'; r.err = '';
   } catch (e) { r.status = 'error'; r.err = (e && e.message) || String(e); }
-  r.raw = null;
   renderRow(r);
-  await new Promise(res => setTimeout(res, 0));
 }
 async function analyseAll() {
   if (state.running) return;
@@ -1889,7 +2285,7 @@ async function analyseAll() {
       state.prog.done++; updateProgress(); updateTally();
     }
   };
-  await Promise.all([worker(), worker()]);
+  await Promise.all(Array.from({ length: LANES }, worker));
   if (run !== state.runId) return;
   state.running = false;
   if (settings.order === 'vibe') renderAll();
@@ -1903,44 +2299,8 @@ async function analyseAll() {
 /* ---------- download quality ---------- */
 // A lossy encoder throws away everything above a certain pitch: about 16 kHz at 128 kbps, 19 kHz at 192, 20 kHz or more at 320.
 // A file that says 320 or lossless but stops dead at 16 kHz was made from a low-quality source. A track that's just dark fades out gently instead.
-const QSR = 44100;
-async function decodeFull(buf, name) {
-  if (/\.aiff?$/i.test(name)) { try { return decodeAiff(buf, QSR); } catch {} }
-  const C = window.OfflineAudioContext || window.webkitOfflineAudioContext, ctx = new C(1, 1, QSR);
-  const ab = await new Promise((res, rej) => { const pr = ctx.decodeAudioData(buf, res, rej); if (pr && pr.then) pr.then(res, rej); });
-  return { data: mixdown(ab), sr: ab.sampleRate };
-}
-function spectrumQuality(data, sr) {
-  const sec = Math.floor(data.length / sr); if (sec < 20) return null;
-  const rms = new Float32Array(sec);
-  for (let s = 0; s < sec; s++) { let a = 0; const o = s * sr; for (let i = 0; i < sr; i += 4) a += data[o + i] * data[o + i]; rms[s] = a / (sr / 4); }
-  const order = Array.from(rms.keys()).sort((a, b) => rms[b] - rms[a]), loudSecs = order.slice(0, Math.max(8, Math.floor(sec * 0.35)));
-  let ms = 0; for (const s of loudSecs) ms += rms[s];
-  const loud = 10 * Math.log10(ms / loudSecs.length + 1e-12);
-  const N = 4096, win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
-  const re = new Float32Array(N), im = new Float32Array(N), pow = new Float64Array(N / 2);
-  const picks = loudSecs.slice().sort((a, b) => a - b), step = Math.max(1, Math.floor(picks.length / 48)); let n = 0;
-  for (let k = 0; k < picks.length; k += step) {
-    const o = picks[k] * sr + (sr >> 1) - (N >> 1); if (o < 0 || o + N > data.length) continue;
-    for (let i = 0; i < N; i++) { re[i] = data[o + i] * win[i]; im[i] = 0; }
-    fftPow(re, im);
-    for (let i = 0; i < N / 2; i++) pow[i] += re[i] * re[i] + im[i] * im[i];
-    n++;
-  }
-  if (!n) return null;
-  const hz = sr / N, BW = 250, nbands = Math.floor((sr / 2) / BW), band = new Float32Array(nbands);
-  for (let b = 0; b < nbands; b++) { let a = 0, c = 0; for (let i = Math.ceil(b * BW / hz); i < (b + 1) * BW / hz && i < N / 2; i++) { a += pow[i]; c++; } band[b] = 10 * Math.log10(a / Math.max(1, c) / n + 1e-20); }
-  const avg = (f0, f1) => { let a = 0, c = 0; for (let b = Math.max(0, Math.floor(f0 / BW)); b < Math.min(nbands, Math.ceil(f1 / BW)); b++) { a += band[b]; c++; } return c ? a / c : -200; };
-  const ref = avg(4000, 10000);
-  let top = -1; for (let b = nbands - 1; b >= 40; b--) if (band[b] > ref - 55 && band[b - 1] > ref - 55) { top = b; break; }
-  if (top < 0) return { loud, cutoff: 10000, sharp: 0 };
-  const cutoff = (top + 1) * BW;
-  const sharp = cutoff + 750 < sr / 2 ? avg(cutoff - 1000, cutoff) - avg(cutoff + 500, Math.min(sr / 2, cutoff + 2000)) : 0;
-  return { loud, cutoff, sharp };
-}
-async function checkQuality(buf, r) {
-  const { data, sr } = await decodeFull(buf, r.fname);
-  const q = spectrumQuality(data, sr); if (!q) return null;
+function gradeQuality(q, r) {
+  if (!q) return null;
   const ext = (r.fname.split('.').pop() || '').toLowerCase();
   q.lossless = ['wav', 'aif', 'aiff', 'flac', 'alac'].includes(ext); q.ext = ext.toUpperCase().replace('AIF', 'AIFF').replace('AIFFF', 'AIFF');
   q.kbps = q.lossless ? 0 : (+r.el.getAttribute('BitRate') || 0);
@@ -2025,6 +2385,15 @@ async function togglePlay(r, t, btn, click) {
   if (player.btn === btn) { stopPlay(); return; }
   return startPlay(r, t, btn, click);
 }
+// Decode for listening, remembering how far the browser's clock is from Rekordbox's for this file
+async function playBuffer(buf) {
+  const what = audioKind(buf), top = what === 'mp3' ? buf.slice(0, 4 << 20) : null;
+  let ab = null;
+  if (what === 'aiff') { try { const d = decodeAiff(buf, 22050); ab = player.ctx.createBuffer(1, d.data.length, d.sr); ab.getChannelData(0).set(d.data); } catch {} }
+  if (!ab) ab = await decodeWith(player.ctx, buf);
+  ab.rkOff = top ? rekordboxOffset(top, '.mp3', ab.duration) : 0;
+  return ab;
+}
 async function startPlay(r, t, btn, click) {
   stopPlay();
   if (r.node) setCurrent(r);
@@ -2037,17 +2406,14 @@ async function startPlay(r, t, btn, click) {
     const key = r.file.name + ':' + r.file.size;
     if (player.key !== key) {
       player.buffer = null; player.key = null;
-      const buf = await r.file.arrayBuffer();
-      let ab = null;
-      if (/\.aiff?$/i.test(r.file.name)) { try { const d = decodeAiff(buf, 22050); ab = player.ctx.createBuffer(1, d.data.length, d.sr); ab.getChannelData(0).set(d.data); } catch {} }
-      if (!ab) ab = await new Promise((res, rej) => { const pr = player.ctx.decodeAudioData(buf, res, rej); if (pr && pr.then) pr.then(res, rej); });
-      player.buffer = ab; player.key = key;
+      player.buffer = await playBuffer(await r.file.arrayBuffer()); player.key = key;
     }
     if (player.btn !== btn) return;
     const src = player.ctx.createBufferSource();
     src.buffer = player.buffer; src.connect(player.gain);
     const at = player.ctx.currentTime + 0.05;
-    src.start(at, Math.max(0, t));
+    const from = t - (player.buffer.rkOff || 0);  // t is on Rekordbox's clock, the buffer on the browser's
+    src.start(at + Math.max(0, -from), Math.max(0, from));
     if (click) {  // metronome on the grid: high click on downbeats
       const per = 60 / click.bpm;
       for (let k = Math.ceil((t - click.first) / per - 1e-6); click.first + k * per < t + 40; k++) {
@@ -2162,13 +2528,80 @@ async function onSave() {
   try { xml = buildOutputXml(); } catch (e) { toast('Couldn’t build the XML: ' + (e.message || e)); return; }
   const btn = $('#saveBtn'); btn.disabled = true;
   try {
-    const j = await api('/api/save', { method: 'POST', headers: { 'Content-Type': 'application/xml; charset=utf-8', 'X-Drop-Cuer': '1' }, body: xml });
+    const kind = { all: 'cues', grids: 'grids', order: 'order' }[settings.save];
+    const j = await api('/api/save?kind=' + kind, { method: 'POST', headers: { 'Content-Type': 'application/xml; charset=utf-8', 'X-Drop-Cuer': '1' }, body: xml });
+    if (state.plId === '__fixes' && fixes && kind !== 'order') { fixes.saved = true; reviewSoon(); }
+    loadSaves();
     toast(settings.save === 'order' ? 'Saved. In Rekordbox, refresh rekordbox xml, then right-click the playlist › Import Playlist.' : 'Saved. In Rekordbox, refresh rekordbox xml and import the tracks.');
     const note = $('#saveNote'); note.textContent = 'Saved at ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' to ';
-    note.append(h('span', { class: 'path', text: j.path }));
+    note.append(h('span', { class: 'path', text: j.path }), j.backup ? '. The cues and grids these tracks have now were backed up first.' : '.');
   } catch (e) { toast('Couldn’t save: ' + e.message); }
   finally { updateSave(); }
 }
+
+/* ---------- saves waiting for Rekordbox, and whether it took them ---------- */
+const saved = { list: [], backups: [], checking: false, at: 0, seen: false };
+const savePost = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Drop-Cuer': '1' }, body: JSON.stringify(body || {}) });
+const stillWaiting = () => saved.list.filter(x => x.state !== 'done');
+function takeSaves(j) { saved.list = j.saves; saved.backups = j.backups; renderSaves(); }
+async function loadSaves() { try { takeSaves(await api('/api/saves')); } catch {} }
+// Read the library again and compare. Quiet = it ran by itself, so only speak up when something arrived.
+async function checkImport(quiet) {
+  if (saved.checking || !stillWaiting().length) return;
+  saved.checking = true; renderSaves();
+  const before = new Set(stillWaiting().map(x => x.id));
+  try {
+    takeSaves(await savePost('/api/saves/check')); saved.at = Date.now();
+    const got = saved.list.filter(x => x.state === 'done' && before.has(x.id)), part = saved.list.filter(x => x.state === 'part');
+    if (got.length) toast('Rekordbox has ' + (got.length > 1 ? 'all of ' + got.length + ' saves' : 'everything from “' + saveName(got[0]) + '”') + '.');
+    else if (!quiet) toast(part.length ? 'Some of it is in Rekordbox. The list shows what’s missing.' : 'Rekordbox doesn’t have any of it yet. If you’ve just imported, close Rekordbox and check again.');
+  } catch (e) { if (!quiet) toast('Couldn’t check: ' + e.message); }
+  saved.checking = false; renderSaves();
+}
+const saveName = x => x.name.replace(/^Drop Cuer · /, '');
+const SAVE_KIND = { cues: 'Cues and grids', grids: 'Grids only', order: 'Playlist order', playlist: 'Playlist' };
+const whyText = why => why.map(([k, n]) => k === 'cues' ? plural(n, 'new cue isn’t there', 'new cues aren’t there') : k === 'old' ? plural(n, 'old cue is still there', 'old cues are still there') : 'the grid didn’t change').join(', ');
+function saveRow(x) {
+  const r = x.result, pl = x.kind === 'order' || x.kind === 'playlist', when = new Date(x.when * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const pill = x.state === 'done' ? ['ok', 'In Rekordbox'] : x.state === 'part' ? ['part', 'Partly in'] : ['', 'Not imported yet'];
+  const row = h('div', { class: 'sv' }, h('b', { text: saveName(x) }), h('span', { class: 'pill ' + pill[0], text: pill[1] }),
+    h('span', { class: 'hint', text: SAVE_KIND[x.kind] + ' · ' + plural(x.n, 'track', 'tracks') + ' · ' + when }));
+  if (x.id === 'old' && x.state !== 'done' && !pl) row.append(h('span', { class: 'hint', text: 'Saved by a version that mistimed some MP3s. Remove this one, then save that playlist again.' }));
+  if (x.state === 'part') row.append(h('span', { class: 'hint', text: [r.yes ? fmtN(r.yes) + ' fully in' : '', r.part ? fmtN(r.part) + ' partly' : '', r.no ? fmtN(r.no) + ' not at all' : ''].filter(Boolean).join(', ') + '.' }));
+  if (r && r.gone) row.append(h('span', { class: 'hint', text: plural(r.gone, 'track isn’t', 'tracks aren’t') + ' in Rekordbox any more.' }));
+  if (x.state !== 'done' && r && r.issues && r.issues.length) {
+    const old = r.issues.some(i => i.why.some(w => w[0] === 'old')), grid = r.issues.some(i => i.why.some(w => w[0] === 'grid'));
+    row.append(h('details', {}, h('summary', { text: 'What’s missing on ' + plural(r.issues.length, 'track', 'tracks') }),
+      old ? h('p', { class: 'hint', text: 'Rekordbox kept some old cues alongside the new ones. Delete those in Rekordbox.' }) : null,
+      grid ? h('p', { class: 'hint', text: 'Where the grid didn’t change, the new cues will sit slightly off Rekordbox’s beat. Check those tracks before you play them.' }) : null,
+      h('ul', {}, ...r.issues.map(i => h('li', {}, h('b', { text: i.name || 'Track ' + i.id }), ': ' + whyText(i.why))))));
+  }
+  if (x.state !== 'done') row.append(h('div', { class: 'acts' }, h('button', { class: 'linkbtn', type: 'button', title: 'Take it out of drop-cuer.xml. Rekordbox isn’t touched.', onclick: async () => { try { takeSaves(await savePost('/api/saves/remove', { id: x.id })); } catch (e) { toast(e.message); } } }, 'Remove'),
+    pl ? h('span', { class: 'hint', text: 'Right-click it in Rekordbox › Import Playlist' }) : null));
+  return row;
+}
+function renderSaves() {
+  const box = $('#savesBox'), wait = stillWaiting(), done = saved.list.filter(x => x.state === 'done');
+  const open = box.querySelector('.bks')?.open; box.textContent = '';
+  box.hidden = !saved.list.length && !saved.backups.length; if (box.hidden) return;
+  box.append(h('div', { class: 'saves-h' }, h('span', { class: 'label', text: 'Saved for Rekordbox' }),
+    saved.checking ? h('span', { class: 'row', style: 'gap:8px' }, h('span', { class: 'spin' }), h('span', { class: 'hint', text: 'Checking…' }))
+      : wait.length ? h('button', { class: 'chip small', type: 'button', onclick: () => checkImport(false) }, 'Check import') : null));
+  if (wait.length > 1) box.append(h('p', { class: 'hint', text: 'They’re all in drop-cuer.xml, each as its own playlist, so you can import them in one go.' }));
+  if (!wait.length && !done.length) box.append(h('p', { class: 'hint', text: 'Nothing waiting.' }));
+  for (const x of wait) box.append(saveRow(x));
+  for (const x of done.slice(0, 2)) box.append(saveRow(x));
+  if (saved.backups.length) {
+    const d = h('details', { class: 'bks' }, h('summary', { text: 'Backups of your cues (' + saved.backups.length + ')' }),
+      h('p', { class: 'hint', style: 'margin:8px 0 4px', text: 'Taken before each save, with the cues and grids those tracks had. Restoring one saves it for Rekordbox, and you import it like any other.' }));
+    for (const b of saved.backups.slice(0, 40)) d.append(h('div', { class: 'bk' }, h('span', { text: b.name + ' · ' + plural(b.n, 'track', 'tracks') + ' · ' + new Date(b.when * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }),
+      h('button', { class: 'linkbtn', type: 'button', onclick: async () => { try { takeSaves(await savePost('/api/backups/restore', { file: b.file })); toast('Saved. Import “Restore” in Rekordbox to put those cues back.'); } catch (e) { toast('Couldn’t restore it: ' + e.message); } } }, 'Restore')));
+    if (open) d.open = true;
+    box.append(d);
+  }
+}
+// Coming back from Rekordbox is when there's something new to see
+window.addEventListener('focus', () => { if (stillWaiting().length && Date.now() - saved.at > 45000) checkImport(true); });
 
 /* ---------- toast ---------- */
 let toastTimer = 0;
@@ -2247,7 +2680,7 @@ function setView(v, push) {
   for (const b of document.querySelectorAll('#navSeg button')) b.setAttribute('aria-pressed', String(b.dataset.v === v));
   if (push !== false) { try { history.replaceState(null, '', v === 'cues' ? '#' : '#' + v); } catch {} }
   stopPlay();
-  if (v === 'health' && health.status === 'idle') startHealth();
+  if (v === 'health') { if (health.status === 'idle') startHealth(); loadSuspects(); }
   if (v === 'vibe' || v === 'sets') { loadLibrary(); renderVibe(); renderSets(); }
   if (v === 'tune') loadAccuracy();
   if (v === 'dd') openDD();
@@ -2320,7 +2753,7 @@ async function scoreOne(t) {
   const coll = parseCollection(j.xml), el = coll.playlists[0] && coll.playlists[0].els[0];
   if (!el) throw new Error('Track not found');
   if (j.missing && j.missing.length) throw new Error('File missing');
-  const r = makeRow(el); r.file = remoteFile(r);
+  const r = makeRow(el); r.file = remoteFile(r); r.phrases = (j.phrases || {})[r.id];
   await analyseCore(r);
   const f = vibeFeatures(r); if (!f) throw new Error('No drop to measure');
   return { size: t.size || 0, f, d1t: r.d1 != null ? r.bars[r.d1] : null, bpm: r.bpm, dp: dropProfile(r), dpv: 1 };
@@ -2329,7 +2762,7 @@ async function scoreOne(t) {
 // level in dB of sub, bass, mids and highs from 16 bars before the drop to 8 after.
 function dropProfile(r) {
   if (r.d1 == null || !r.fr || !r.bars) return null;
-  const fr = r.fr, fps = fr.fps, out = { bpm: +r.bpm.toFixed(2), d1t: +r.bars[r.d1].toFixed(3), d2t: r.d2 != null ? +r.bars[r.d2].toFixed(3) : null, pre: r.d1, L: [], B: [], M: [], H: [] };
+  const fr = r.fr, fps = fr.fps, out = { rk: 1, bpm: +r.bpm.toFixed(2), d1t: +r.bars[r.d1].toFixed(3), d2t: r.d2 != null ? +r.bars[r.d2].toFixed(3) : null, pre: r.d1, L: [], B: [], M: [], H: [] };
   for (let k = -16; k < 8; k++) {
     const bi = r.d1 + k;
     for (const band of ['L', 'B', 'M', 'H']) {
@@ -2364,7 +2797,7 @@ async function scoreLibrary(force) {
       if (now - lastDraw > 4000) { lastDraw = now; rescore(); renderVibe(); } else updateVibeStatus();
     }
   };
-  await Promise.all([worker(), worker()]);
+  await Promise.all(Array.from({ length: LANES }, worker));
   await flushVibes();
   libr.running = false; rescore(); renderVibe(); renderSets();
   toast(libr.pause ? 'Scoring paused. Press Score library to carry on.' : 'Library scored.');
@@ -2545,6 +2978,7 @@ async function savePlaylist(name, tracks) {
   if (!tracks.length) { toast('No tracks to save.'); return; }
   try {
     const j = await api('/api/save-playlist', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Drop-Cuer': '1' }, body: JSON.stringify({ name: 'Drop Cuer · ' + (name || 'Playlist'), ids: tracks.map(t => t.id) }) });
+    loadSaves();
     toast('Saved ' + j.count + ' tracks. In Rekordbox, refresh rekordbox xml and right-click the playlist › Import Playlist.');
   } catch (e) { toast('Couldn’t save: ' + e.message); }
 }
@@ -2632,45 +3066,31 @@ $('#libReloadBtn').addEventListener('click', () => loadLibrary(true));
 /* ---------- Accuracy: test drop detection against your own cues ---------- */
 const acc = { status: 'idle', cands: [], items: [], running: false, stop: false, done: 0, total: 0, failed: 0, size: '250', tuning: false, tuned: null, filter: 'wrong', shown: 60, err: '', fix: new Set(), waves: [], zooms: [], prow: new Map() };
 const effBpmOf = b => b && b < 100 ? b * 2 : b;
-// Your drops. You put lead-in cues 8 or 16 bars apart before each drop, so cues spaced like that form a chain and the drop is the
-// last cue in it. Memory cues are tried first (that's how you cue); hot cues only if memory cues don't give an answer.
-// Cues evenly spaced right through a track (auto or phrase cues) don't say where the drop is, so those tracks are skipped.
-function dropsFrom(times, bar) {
-  const cs = [...new Set(times || [])].sort((a, b) => a - b);
-  // a chain keeps one spacing (8 or 16 bars) all the way, so one drop's cue doesn't join up with the next drop's lead-in
-  const gap = (a, b) => { const d = (b - a) / bar; return [8, 16].find(x => Math.abs(d - x) < 0.3) || 0; };
-  const chains = [];
-  for (const c of cs) {
-    const ch = chains.find(ch => { const s = gap(ch.c[ch.c.length - 1], c); return s && (!ch.s || ch.s === s); });
-    if (ch) { if (!ch.s) ch.s = gap(ch.c[ch.c.length - 1], c); ch.c.push(c); } else chains.push({ c: [c], s: 0 });
-  }
-  for (let i = 0; i < chains.length; i++) chains[i] = chains[i].c;
-  const multi = chains.filter(ch => ch.length >= 2);
-  if (!multi.length) return null;
-  if (multi.some(ch => ch.length > 4)) return { even: true };
-  return { drops: multi.map(ch => ch[ch.length - 1]).sort((a, b) => a - b) };
-}
 function userDrops(t) {
   const bpm = effBpmOf(t.bpm); if (!bpm) return null;
   const bar = 240 / bpm;
-  let r = dropsFrom(t.mem, bar);
-  if (!r || r.even) { const r2 = dropsFrom(t.cues, bar); if (r2 && !r2.even) r = r2; else if (!r) r = r2; }
+  // Memory cues first, since that's how you cue; hot cues only if those don't give an answer.
+  const g = groupOf({ genre: t.genre || '', bpm }).g;
+  let r = dropsFromCues(t.mem, bar, g);
+  if (!r || r.even) { const r2 = dropsFromCues(t.cues, bar, g); if (r2 && !r2.even) r = r2; else if (!r) r = r2; }
   if (!r) return null;
   if (r.even) return { even: true };
-  const d1 = r.drops[0], d2 = r.drops.find(x => x >= d1 + 16 * bar - 0.1);
+  const d1 = r.drops[0], d2 = r.drops.find(x => x >= d1 + 15.5 * bar);
   return { u1: d1, u2: d2 ?? null };
 }
 async function loadAccuracy() {
   if (acc.status === 'loading' || acc.status === 'ready') return;
   acc.status = 'loading'; renderAccuracy();
   try {
-    const [c, saved] = await Promise.all([api('/api/cue-candidates'), api('/api/kv/accuracy-set').catch(() => null)]);
+    const [c, saved] = await Promise.all([api('/api/cue-candidates'), api('/api/kv/accuracy-set').catch(() => null), loadLearned]);
     const all = c.tracks.map(t => Object.assign(t, userDrops(t) || {}));
     acc.even = all.filter(t => t.even).length;
     acc.cands = all.filter(t => t.u1 != null);
     // results from earlier runs: re-read your drops with the current rules, and drop tracks that no longer count
     const byId = new Map(acc.cands.map(t => [String(t.id), t]));
-    acc.items = (saved && Array.isArray(saved.items) ? saved.items : []).filter(i => byId.has(String(i.id)))
+    const had = (saved && Array.isArray(saved.items) ? saved.items : []).filter(i => byId.has(String(i.id)));
+    acc.redo = had.filter(i => !i.E).map(i => String(i.id));  // tested by the old drop finder, which measured less
+    acc.items = had.filter(i => i.E)
       .map(i => { const t = byId.get(String(i.id)); return Object.assign(i, { u1: t.u1, u2: t.u2, cues: t.cues, mem: t.mem }); });
     acc.status = 'ready';
   } catch (e) { acc.status = 'error'; acc.err = e.message; }
@@ -2685,10 +3105,11 @@ async function runAccuracy() {
   const have = new Set(acc.items.map(i => i.id));
   const pool = acc.cands.filter(t => !have.has(t.id));
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  if (acc.redo && acc.redo.length) { const first = new Set(acc.redo); pool.sort((a, b) => first.has(String(b.id)) - first.has(String(a.id))); }  // the same tracks as last time first
   const want = acc.size === 'all' ? pool.length : Math.max(0, +acc.size - acc.items.length);
   const todo = pool.slice(0, want);
   if (!todo.length) { toast(acc.items.length ? 'Already tested ' + acc.items.length + ' tracks. Pick a bigger number to test more.' : 'No hand-cued tracks found to test.'); return; }
-  acc.running = true; acc.stop = false; acc.done = 0; acc.failed = 0; acc.total = todo.length; acc.t0 = performance.now(); acc.tuned = null;
+  acc.running = true; acc.stop = false; acc.done = 0; acc.failed = 0; acc.total = todo.length; acc.t0 = performance.now(); acc.learn = null;
   renderAccuracy();
   let i = 0, last = 0;
   const worker = async () => {
@@ -2697,23 +3118,31 @@ async function runAccuracy() {
       try {
         const j = await api('/api/track/' + encodeURIComponent(t.id));
         const coll = parseCollection(j.xml), el = coll.playlists[0] && coll.playlists[0].els[0];
-        const r = makeRow(el); r.file = remoteFile(r);
+        const r = makeRow(el); r.file = remoteFile(r); r.phrases = (j.phrases || {})[r.id];
         await analyseCore(r);
         r.status = 'done'; shareVibes([r]);
-        acc.items.push({ id: t.id, title: t.title, artist: t.artist, genre: t.genre, group: groupOf(r).g, L: Array.from(r.L, v => Math.round(v * 1000) / 1000), bars: Array.from(r.bars, v => Math.round(v * 1000) / 1000), u1: t.u1, u2: t.u2, cues: t.cues, mem: t.mem });
+        acc.items.push({ id: t.id, title: t.title, artist: t.artist, genre: t.genre, group: groupOf(r).g, L: Array.from(r.L, v => Math.round(v * 1000) / 1000), E: packBars(r.E), ph: phraseBars(r.phrases, r.bars), bars: Array.from(r.bars, v => Math.round(v * 1000) / 1000), u1: t.u1, u2: t.u2, cues: t.cues, mem: t.mem });
       } catch { acc.failed++; }
       acc.done++;
       if (performance.now() - last > 1500) { last = performance.now(); renderAccuracy(); }
       if (acc.done % 25 === 0) saveAccuracySet();
     }
   };
-  await Promise.all([worker(), worker()]);
-  acc.running = false; await saveAccuracySet(); renderAccuracy();
+  await Promise.all(Array.from({ length: LANES }, worker));
+  acc.running = false; acc.redo = []; await saveAccuracySet(); renderAccuracy();
   toast(acc.stop ? 'Test stopped. Results so far are kept.' : 'Test finished.');
 }
 // Where each drop landed compared with yours
-function judge(item, P) {
-  const res = detectDrops(Float32Array.from(item.L), item.group, P), b = item.bars;
+const packBars = E => Object.fromEntries(['L', 'B', 'M', 'H'].map(k => [k, Array.from(E[k], v => Math.round(100 * Math.log10(v + 1e-9)) / 10)]));  // in dB, to keep the file small
+const unpackBars = E => Object.fromEntries(['L', 'B', 'M', 'H'].map(k => [k, Float32Array.from(E[k], d => 10 ** (d / 10))]));
+const judged = new WeakMap();
+function judge(item) {
+  const model = dropModel(), had = judged.get(item);
+  if (had && had.model === model && had.u1 === item.u1 && had.u2 === item.u2) return had.j;
+  const j = judgeWith(item, model); judged.set(item, { model, u1: item.u1, u2: item.u2, j }); return j;
+}
+function judgeWith(item, model) {
+  const res = findDrops(unpackBars(item.E), Float32Array.from(item.L), item.group, null, item.ph, model), b = item.bars;
   const barLen = (b[b.length - 1] - b[0]) / Math.max(1, b.length - 1);
   const one = (u, d) => {
     if (u == null) return null;
@@ -2852,8 +3281,8 @@ function accHDPump() {
     accHD.busy++;
     (async () => {
       try {
-        const { data, sr } = await decodeForAnalysis(accRow(it).file);
-        const fr = frameEnergies(data, sr), out = { fps: fr.fps };
+        const d = await decodeTrack(await accRow(it).file.arrayBuffer(), it.title, 0);
+        const fr = await engine({ kind: 'frames', chans: d.chans, sr: d.sr, off: d.off }), out = { fps: fr.fps };
         for (const k of ['L', 'M', 'H']) {  // amplitude, scaled so loud parts of this track sit near 1
           const a = fr[k], v = new Float32Array(a.length);
           for (let i = 0; i < a.length; i++) v[i] = Math.sqrt(a[i]);
@@ -2995,65 +3424,44 @@ function drawAccZoom(z, C) {
 }
 async function openFixes() {
   const its = acc.items.filter(i => acc.fix.has(i.id)); if (!its.length) return;
-  const P = dropParams(), rm = new Map(its.map(it => [String(it.id), accRemoveTimes(it, judge(it, P))]));
   const go = $('#fixGo'); if (go) go.disabled = true;
   try {
-    const j = await api('/api/tracks', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Drop-Cuer': '1' }, body: JSON.stringify({ ids: its.map(i => i.id), name: 'Cue fixes' }) });
-    stopPlay(); state.runId++; state.running = false; state.manual = null; state.plId = null;
-    const sel = $('#plSel'); let o = sel.querySelector('option[value="__fixes"]');
-    if (!o) { o = h('option', { value: '__fixes' }); sel.prepend(o); }
-    o.textContent = 'Cue fixes from Accuracy (' + its.length + ')'; sel.disabled = false; sel.value = '__fixes';
-    setView('cues');
-    loadBatch(j, '__fixes', r => { r.fixRemove = rm.get(String(r.id)) || []; });
+    await openTracks({ ids: its.map(i => i.id), name: 'Cue fixes from Accuracy', remove: Object.fromEntries(its.map(it => [it.id, accRemoveTimes(it, judge(it))])) });
     acc.fix.clear();
     toast(settings.save === 'all'
-      ? 'Opened ' + its.length + ' track' + (its.length > 1 ? 's' : '') + ' in Cue batch with Drop Cuer’s cues. Check them, then Save. Your old cues at the wrong drops get taken out.'
+      ? 'Opened ' + plural(its.length, 'track', 'tracks') + ' in Cue batch with Drop Cuer’s cues. Check them, then Save. Your old cues at the wrong drops get taken out.'
       : 'Opened in Cue batch. Your Save setting isn’t saving cues right now, so switch it to save cues in Settings before you save.');
   } catch (e) { toast('Couldn’t open them: ' + e.message); }
   finally { if (go) go.disabled = false; }
 }
-function scoreSet(items, P) {
+function scoreSet(items) {
   let h1 = 0, n1 = 0, h2 = 0, n2 = 0;
   const kinds = { d1: {}, d2: {} };
   for (const it of items) {
-    const j = judge(it, P);
+    const j = judge(it);
     if (j.d1) { n1++; if (j.d1.kind === 'right') h1++; kinds.d1[j.d1.kind] = (kinds.d1[j.d1.kind] || 0) + 1; }
     if (j.d2) { n2++; if (j.d2.kind === 'right') h2++; kinds.d2[j.d2.kind] = (kinds.d2[j.d2.kind] || 0) + 1; }
   }
   return { d1: n1 ? h1 / n1 : 0, d2: n2 ? h2 / n2 : 0, n1, n2, all: (h1 + h2) / Math.max(1, n1 + n2), obj: (h1 + 0.7 * h2) / Math.max(1, n1 + 0.7 * n2), kinds };
 }
-const hashId = id => { let h = 2166136261; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 100; };
-const TUNE_GRID = {
-  full1: [0.6, 0.7, 0.76, 0.82, 0.88, 0.94], full2: [0.55, 0.65, 0.75, 0.85], thr1: [0.3, 0.45, 0.6, 0.75], thr2: [0.25, 0.4, 0.55, 0.7],
-  quiet: [0.4, 0.5, 0.55, 0.65, 0.75], quietMul: [0.2, 0.4, 0.6, 1], ph8: [0.8, 0.93, 1], ph4: [0.6, 0.78, 0.9], phOff: [0.3, 0.55, 0.75],
-  gapDnb: [16, 24, 32], gapUkg: [8, 16, 24], lim: [0.5, 0.65, 0.8], breakLvl: [0.5, 0.6, 0.75], dipLvl: [0.25, 0.35, 0.5]
-};
-// Try each threshold in turn, keep whatever agrees with you more on 70% of the tracks, and check on the other 30%.
-async function tuneAccuracy() {
-  if (acc.tuning || acc.items.length < 20) return;
-  acc.tuning = true; renderAccuracy();
-  const train = acc.items.filter(i => hashId(i.id) < 70), hold = acc.items.filter(i => hashId(i.id) >= 70);
-  let best = Object.assign({}, DROP_DEFAULTS), bestS = scoreSet(train, best).obj;
-  for (let pass = 0; pass < 3; pass++) {
-    let changed = false;
-    for (const k of Object.keys(TUNE_GRID)) {
-      for (const v of TUNE_GRID[k]) {
-        if (v === best[k]) continue;
-        const P = Object.assign({}, best, { [k]: v }), sc = scoreSet(train, P).obj;
-        if (sc > bestS + 1e-9) { best = P; bestS = sc; changed = true; }
-      }
-      await new Promise(r => setTimeout(r, 0));
-    }
-    if (!changed) break;
-  }
-  acc.tuned = { P: best, before: scoreSet(hold, DROP_DEFAULTS), after: scoreSet(hold, best), beforeTrain: scoreSet(train, DROP_DEFAULTS), afterTrain: scoreSet(train, best), nHold: hold.length, nTrain: train.length };
-  acc.tuning = false; renderAccuracy();
+// Learn from your cues, off the page. Every track is judged by weights that never saw it, so the result is honest.
+async function learnFromCues() {
+  if (acc.learning || acc.items.length < 40) return;
+  acc.learning = true; acc.learn = null; acc.learnP = 0; renderAccuracy();
+  const tracks = acc.items.map(it => ({ E: unpackBars(it.E), L: Float32Array.from(it.L), group: it.group, ph: it.ph || null, u1: Math.round(accBarAt(it, it.u1)), u2: it.u2 == null ? null : Math.round(accBarAt(it, it.u2)) }))
+    .filter(t => t.u1 >= 0 && t.u1 < t.L.length);
+  try { acc.learn = await engine({ kind: 'train', tracks }, p => { acc.learnP = p; const b = $('#learnBar'); if (b) b.style.width = (100 * p).toFixed(0) + '%'; }); }
+  catch (e) { toast('Couldn’t learn from these: ' + e.message); }
+  acc.learning = false; renderAccuracy();
 }
-function useTuned(P) {
-  settings.dropParams = P; settings.dropParamsDate = P ? today() : null; saveSettings();
-  try { api('/api/kv/drop-params', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Drop-Cuer': '1' }, body: JSON.stringify({ params: P, when: today() }) }); } catch {}
-  toast(P ? 'Using the tuned settings. Reload a playlist in Cue batch to apply them.' : 'Back to the default settings.');
-  renderAccuracy();
+async function useLearned(L) {
+  learned = L ? { model: L.model, when: today(), n: L.n, before: L.before, after: L.after } : null;
+  try { await api('/api/kv/drop-model', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Drop-Cuer': '1' }, body: JSON.stringify(learned) }); } catch (e) { toast('Couldn’t save that: ' + e.message); }
+  acc.learn = null;
+  // batches in memory were done the old way: find their drops again, leaving anything you moved
+  shelf.clear(); for (const r of state.rows) if (r.status === 'done' && !r.edited) regrid(r);
+  renderAll(); renderAccuracy();
+  toast(L ? 'Drop Cuer now finds drops the way you cue them.' : 'Back to the built-in drop finder.');
 }
 const pct = x => Math.round(x * 100) + '%';
 const KIND_TXT = { right: 'Right', near: '1–2 bars out', phrase: '8 or 16 bars out', off: 'Different part of the track', missed: 'Not found' };
@@ -3073,17 +3481,18 @@ function renderAccuracy() {
     acc.running ? h('div', { class: 'vprog' }, h('i', { style: 'width:' + (100 * acc.done / Math.max(1, acc.total)).toFixed(1) + '%' })) : null));
   const sizeSel = h('select', { id: 'aSize', 'aria-label': 'How many tracks to test' }, ...[['100', '100 tracks'], ['250', '250 tracks'], ['500', '500 tracks'], ['all', 'Every cued track']].map(([v, l]) => h('option', { value: v }, l)));
   sizeSel.value = acc.size; sizeSel.addEventListener('change', () => { acc.size = sizeSel.value; });
+  if (acc.redo && acc.redo.length && !acc.running) body.append(h('section', { class: 'panel' }, h('p', { class: 'hint', text: 'Drop Cuer has a new drop finder, so last time’s results no longer apply. Run the test again to see how it does; your ' + plural(acc.redo.length, 'track', 'tracks') + ' from last time ' + (acc.redo.length === 1 ? 'goes' : 'go') + ' first.' })));
   if (!acc.items.length) {
     body.append(h('section', { class: 'panel' }, h('h2', { text: 'How it works' }),
       h('ol', { class: 'next' },
         h('li', {}, h('i', { text: '1' }), h('div', { text: 'It reads your own cues. Wherever you put a cue on a drop and another 8 or 16 bars before it, it knows where you think the drop is.' })),
         h('li', {}, h('i', { text: '2' }), h('div', { text: 'It finds the drops on those tracks without looking at your cues, then compares: right, a bar or two out, a whole phrase out, or missed.' })),
-        h('li', {}, h('i', { text: '3' }), h('div', { text: 'Tune to my cues adjusts the drop finder to agree with you more, checking on tracks it didn’t learn from. Nothing changes until you press Use tuned settings.' }))),
+        h('li', {}, h('i', { text: '3' }), h('div', { text: 'Learn from my cues studies where you put your drops and checks itself on tracks it didn’t learn from. Nothing changes until you press Use what it learned.' }))),
       h('div', { class: 'row' }, h('span', { class: 'hint', text: 'Test' }), sizeSel, h('span', { class: 'hint', text: 'About a second per track. Your library isn’t changed.' }))));
     return;
   }
   // results with the settings in use
-  const P = dropParams(), sc = scoreSet(acc.items, P);
+  const sc = scoreSet(acc.items);
   const tile = (cls, n, t) => h('div', { class: 'tile ' + cls }, h('span', { class: 'n', text: n }), h('span', { class: 't', text: t }));
   body.append(h('div', { class: 'tiles' },
     tile('', fmtN(acc.items.length), 'tracks tested'),
@@ -3095,31 +3504,29 @@ function renderAccuracy() {
     return h('div', { class: 'chips' }, ...['right', 'near', 'phrase', 'off', 'missed'].filter(x => k[x]).map(x => h('span', { class: 'pill' + (x === 'right' ? ' ok' : x === 'phrase' || x === 'missed' ? ' gone' : ''), text: KIND_TXT[x] + ' ' + k[x] + ' (' + pct(k[x] / n) + ')' })));
   };
   const groups = ['dnb', 'ukg', 'other'].map(g => [g, acc.items.filter(i => i.group === g)]).filter(x => x[1].length);
-  // tuning
-  const tunePanel = h('section', { class: 'panel' }, h('h2', { text: 'Tune to my cues' }));
-  const inUse = settings.dropParams ? 'Using tuned settings' + (settings.dropParamsDate ? ' from ' + fmtDate(settings.dropParamsDate) : '') + '.' : 'Using the default settings.';
-  tunePanel.append(h('p', { class: 'hint', text: inUse + ' Tuning learns from 70% of the tested tracks and checks itself on the other 30%, so the result reflects tracks it hasn’t seen.' }));
-  if (acc.items.length < 20) tunePanel.append(h('p', { class: 'hint', text: 'Test at least 20 tracks to tune.' }));
-  else if (acc.tuning) tunePanel.append(h('div', { class: 'scanline' }, h('span', { class: 'spin' }), h('span', { text: 'Tuning…' })));
-  else if (acc.tuned) {
-    const T = acc.tuned, better = T.after.all - T.before.all;
+  // learning
+  const tunePanel = h('section', { class: 'panel' }, h('h2', { text: 'Learn from my cues' }));
+  tunePanel.append(h('p', { class: 'hint', text: (learned ? 'Using what it learned from ' + fmtN(learned.n) + ' of your tracks' + (learned.when ? ' on ' + fmtDate(learned.when) : '') + '.' : 'Using the built-in drop finder.') + ' Learning studies where you put your drops, then tests itself only on tracks it hasn’t learned from.' }));
+  if (acc.learning) tunePanel.append(h('div', { class: 'scanline' }, h('span', { class: 'spin' }), h('span', { text: 'Learning…' })), h('div', { class: 'vprog' }, h('i', { id: 'learnBar', style: 'width:' + (100 * (acc.learnP || 0)).toFixed(0) + '%' })));
+  else if (acc.items.length < 40) tunePanel.append(h('p', { class: 'hint', text: 'Test at least 40 tracks first. The more it has, the more it can learn; 250 or more is best.' }));
+  else if (acc.learn) {
+    const L = acc.learn, better = L.after.all - L.before.all;
     tunePanel.append(h('div', { class: 'tiles' },
-      tile('', pct(T.before.all) + ' → ' + pct(T.after.all), 'all drops, on ' + T.nHold + ' tracks it didn’t learn from'),
-      tile('', pct(T.before.d1) + ' → ' + pct(T.after.d1), 'drop 1 right')));
-    tunePanel.append(h('p', { class: 'hint', text: better > 0.005 ? 'The tuned settings agree with you more on tracks they weren’t tuned on.' : 'Tuning didn’t beat the defaults on unseen tracks, so there’s no need to switch.' }));
-    tunePanel.append(h('div', { class: 'row' }, better > 0.005 ? h('button', { class: 'btn primary', type: 'button', onclick: () => useTuned(T.P) }, 'Use tuned settings') : null,
-      h('button', { class: 'btn', type: 'button', onclick: tuneAccuracy }, 'Tune again')));
-  } else tunePanel.append(h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: tuneAccuracy }, 'Tune to my cues')));
-  if (settings.dropParams) tunePanel.append(h('div', { class: 'row' }, h('button', { class: 'btn quiet', type: 'button', onclick: () => useTuned(null) }, 'Back to default settings')));
+      tile('', pct(L.before.all) + ' → ' + pct(L.after.all), 'all drops'),
+      tile('', pct(L.before.d1) + ' → ' + pct(L.after.d1), 'drop 1'), tile('', pct(L.before.d2) + ' → ' + pct(L.after.d2), 'drop 2')));
+    tunePanel.append(h('p', { class: 'hint', text: 'Built-in → learned, on ' + fmtN(L.n) + ' tracks. ' + (better > 0.005 ? 'It agrees with you more often.' : 'It doesn’t beat the built-in finder, so there’s no need to switch.') }));
+    tunePanel.append(h('div', { class: 'row' }, better > 0.005 ? h('button', { class: 'btn primary', type: 'button', onclick: () => useLearned(L) }, 'Use what it learned') : null, h('button', { class: 'btn', type: 'button', onclick: learnFromCues }, 'Learn again')));
+  } else tunePanel.append(h('div', { class: 'row' }, h('button', { class: 'btn' + (learned ? '' : ' primary'), type: 'button', onclick: learnFromCues }, learned ? 'Learn again' : 'Learn from my cues')));
+  if (learned && !acc.learning) tunePanel.append(h('div', { class: 'row' }, h('button', { class: 'btn quiet', type: 'button', onclick: () => useLearned(null) }, 'Back to the built-in finder')));
   body.append(h('div', { class: 'two' },
     h('section', { class: 'panel' }, h('h2', { text: 'How it did' }), h('span', { class: 'label', text: 'Drop 1' }), breakdown('d1'), sc.n2 ? h('span', { class: 'label', text: 'Drop 2' }) : null, sc.n2 ? breakdown('d2') : null,
       groups.length > 1 ? h('span', { class: 'label', text: 'By genre' }) : null,
-      groups.length > 1 ? h('div', { class: 'chips' }, ...groups.map(([g, its]) => h('span', { class: 'pill', text: GROUPS[g] + ' ' + pct(scoreSet(its, P).all) + ' of ' + its.length }))) : null),
+      groups.length > 1 ? h('div', { class: 'chips' }, ...groups.map(([g, its]) => h('span', { class: 'pill', text: GROUPS[g] + ' ' + pct(scoreSet(its).all) + ' of ' + its.length }))) : null),
     tunePanel));
   // disagreements
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Show' }, ...[['wrong', 'All disagreements'], ['phrase', '8 or 16 bars out'], ['off', 'Different part'], ['missed', 'Not found'], ['right', 'Agreed']].map(([v, l]) =>
     h('button', { type: 'button', 'aria-pressed': String(acc.filter === v), onclick: () => { acc.filter = v; acc.shown = 60; renderAccuracy(); } }, l)));
-  const rows = acc.items.map(it => ({ it, j: judge(it, P) })).filter(({ j }) => {
+  const rows = acc.items.map(it => ({ it, j: judge(it) })).filter(({ j }) => {
     const ks = [j.d1, j.d2].filter(Boolean).map(x => x.kind);
     return acc.filter === 'right' ? ks.every(k => k === 'right') : acc.filter === 'wrong' ? ks.some(k => k !== 'right') : ks.includes(acc.filter);
   });
@@ -3433,10 +3840,7 @@ const ddAudio = { srcs: [], filt: {}, gain: {}, at: 0, lead: 8, barA: 0, raf: 0,
 async function ddBuffer(id) {
   if (ddAudio.bufs.has(id)) return ddAudio.bufs.get(id);
   const res = await fetch('/api/audio/' + encodeURIComponent(id)); if (!res.ok) throw new Error('Couldn’t read the file.');
-  const buf = await res.arrayBuffer(), head = new Uint8Array(buf, 0, 4);
-  let ab = null;
-  if (String.fromCharCode(...head) === 'FORM') { try { const d = decodeAiff(buf, 22050); ab = player.ctx.createBuffer(1, d.data.length, d.sr); ab.getChannelData(0).set(d.data); } catch {} }
-  if (!ab) ab = await new Promise((ok, no) => { const pr = player.ctx.decodeAudioData(buf, ok, no); if (pr && pr.then) pr.then(ok, no); });
+  const ab = await playBuffer(await res.arrayBuffer());
   ddAudio.bufs.set(id, ab);
   if (ddAudio.bufs.size > 6) ddAudio.bufs.delete(ddAudio.bufs.keys().next().value);
   return ab;
@@ -3484,7 +3888,9 @@ async function ddPlay(r, btn) {
     ddAudio.filt[side] = f; ddAudio.gain[side] = g; ddAudio.srcs.push(src);
     return src;
   };
-  const sA = mk(bA, a.d1t - lead * barA, 1, 'a'); mk(bB, b.d1t - lead * barB, rate, 'b');
+  // profiles measured before version 2 are already on the browser's clock
+  const off = (x, ab) => x.p.rk ? ab.rkOff || 0 : 0;
+  const sA = mk(bA, a.d1t - lead * barA - off(a, bA), 1, 'a'); mk(bB, b.d1t - lead * barB - off(b, bB), rate, 'b');
   sA.onended = () => { if (ddAudio.btn === btn) ddStop(); };
   btn.classList.remove('loading'); btn.classList.add('playing'); btn.querySelector('.lbl').textContent = 'Stop';
   const p = btn.querySelector('.pi path'); if (p) p.setAttribute('d', 'M2.5 2.5h7v7h-7z');
@@ -3764,6 +4170,20 @@ function copyText(text) {
 }
 function copyBtn(text) { return h('button', { class: 'btn icon quiet', type: 'button', title: 'Copy', 'aria-label': 'Copy ' + text, onclick: () => copyText(text) }, svgIcon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>')); }
 function svgIcon(inner) { const s = document.createElementNS(SVGNS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ico'); s.innerHTML = inner; return s; }
+const suspects = { ids: null, cued: 0 };
+async function loadSuspects() {
+  if (suspects.ids) return;
+  try { const j = await api('/api/grid-suspects'); suspects.ids = j.ids; suspects.cued = j.cued; renderHealth(); } catch { suspects.ids = []; }
+}
+const suspectsHidden = () => { try { return localStorage.getItem('dropcuer.gridcheck') === 'done'; } catch { return false; } };
+function suspectCard() {
+  const n = (suspects.ids || []).length; if (!n || suspectsHidden()) return null;
+  const STEP = 200, go = from => async () => { try { await openTracks({ ids: suspects.ids.slice(from, from + STEP), name: 'Grids to re-check' + (n > STEP ? ' ' + (from + 1) + '–' + Math.min(n, from + STEP) : '') }); } catch (e) { toast('Couldn’t open them: ' + e.message); } };
+  return h('section', { class: 'panel', id: 'suspects' }, h('h2', { text: 'Grids to re-check' }),
+    h('p', { class: 'hint', text: 'Before version 2, Drop Cuer mistimed MP3s made with certain encoders by up to 51 ms. If you let it fix the grid on one, the grid and cues ended up that much early. ' + plural(n, 'track you’ve cued with it is', 'tracks you’ve cued with it are') + ' that kind of MP3. Not all of them will be wrong: open them in Cue batch, and any that are get fixed when you save and import.' }),
+    h('div', { class: 'row' }, ...Array.from({ length: Math.ceil(n / STEP) }, (_, k) => h('button', { class: 'btn' + (k ? '' : ' primary'), type: 'button', onclick: go(k * STEP) }, n > STEP ? 'Check ' + (k * STEP + 1) + '–' + Math.min(n, (k + 1) * STEP) : 'Check ' + (n > 1 ? 'them' : 'it') + ' in Cue batch')),
+      h('button', { class: 'btn quiet', type: 'button', onclick: () => { try { localStorage.setItem('dropcuer.gridcheck', 'done'); } catch {} renderHealth(); } }, 'I’ve done these')));
+}
 function renderHealth() {
   const st = $('#hStatus'), body = $('#hBody'), btn = $('#hScanBtn'), badge = $('#navBadge');
   btn.disabled = health.status === 'running';
@@ -3778,6 +4198,7 @@ function renderHealth() {
   const d = health.data;
   if (d) { const c = healthCounts(d.missing); badge.hidden = !c.missing; badge.textContent = c.missing > 999 ? Math.round(c.missing / 1000) + 'k' : String(c.missing); }
   body.textContent = '';
+  const sus = suspectCard(); if (sus) body.append(sus);
   if (!d) {
     if (health.status !== 'running') body.append(h('div', { class: 'panel empty-h' }, h('b', { text: 'Find missing tracks' }), 'Press Scan library to check every track in your Rekordbox collection.'));
     return;
@@ -4002,13 +4423,15 @@ try { $('#impPanel').open = localStorage.getItem('dropcuer.impOpen') !== '0'; } 
 $('#impPanel').addEventListener('toggle', e => { try { localStorage.setItem('dropcuer.impOpen', e.target.open ? '1' : '0'); } catch {} });
 loadInfo();
 loadPlaylists(true);
+loadSaves().then(() => { if (stillWaiting().length) checkImport(true); });
 const ping = () => fetch('/api/ping', { cache: 'no-store' }).catch(() => {});
 ping();
 setInterval(ping, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
-window.addEventListener('pagehide', () => { try { navigator.sendBeacon('/api/bye', 'bye'); } catch {} });
+window.addEventListener('pagehide', () => { reviewFlush(true); try { navigator.sendBeacon('/api/bye', 'bye'); } catch {} });
+document.addEventListener('visibilitychange', () => { if (document.hidden) reviewFlush(true); });
 
 // exposed for testing
-window.__dropCuer = { state, settings, wish, wishMatch, wishParse, spectrumQuality, kbd, getCurrent: () => currentRow, accHD, moveCueToGrid, dd, libr, camelot, camelotOf, keyMatch, detectDrops, buildGrid, buildOutputXml, decodeAiff, barFeatures, normalise };
+window.__dropCuer = { state, settings, wish, wishMatch, wishParse, spectrumQuality, kbd, getCurrent: () => currentRow, accHD, moveCueToGrid, dd, libr, camelot, camelotOf, keyMatch, buildGrid, buildOutputXml, review, shelf, saved, checkImport, crew, acc, player, suspects, dropModel, getFixes: () => fixes, regrid };
 })();
 </script>

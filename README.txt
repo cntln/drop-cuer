@@ -34,16 +34,34 @@ EACH MONTH
    finding drops straight away.
 3. Review: "Needs a look" shows only the tracks it's unsure about.
    Click a cue to hear it, nudge with -8 -1 +1 +8, or click the strip.
+   Your changes are kept as you go, so you can close it and carry on later.
 4. Press "Save for Rekordbox".
 5. In Rekordbox: refresh "rekordbox xml" in the tree, open the Drop Cuer
    playlist, click a track, Ctrl+A, right-click > Import To Collection.
    (Select the tracks, not the playlist: importing the playlist only adds
    tracks Rekordbox doesn't already have.)
-6. Close the Drop Cuer window. It shuts itself down.
+6. Go back to Drop Cuer. It checks what arrived and lists anything Rekordbox
+   didn't take. If it says nothing has arrived, close Rekordbox and press
+   "Check import".
+7. Close the Drop Cuer window. It shuts itself down.
+
+
+SAVES AND BACKUPS
+-----------------
+Every save stays in drop-cuer.xml as its own playlist until Rekordbox has it,
+so you can save several batches and import them together. "Saved for Rekordbox"
+under the track list shows what's waiting.
+Before each save, the cues and grids those tracks have now are backed up to
+C:\Users\<you>\Drop Cuer\backups. Restore one from the same list, then import
+it like any other save.
 
 
 BEAT GRIDS
 ----------
+UPDATING FROM BEFORE VERSION 2: older versions mistimed some MP3s by up to
+51 ms, so grids they fixed can be that much early. Open Health in Drop Cuer: it
+lists the tracks to re-check.
+
 Drop Cuer checks each Rekordbox grid against the drum hits and fixes ones that
 are a few ms out, on the wrong downbeat, or drifting from a slightly wrong BPM.
 The note under each track says what changed, with Undo. "Adjust" opens a

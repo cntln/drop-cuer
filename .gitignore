@@ -8,3 +8,8 @@ vibe-cache.json
 accuracy-set.json
 drop-params.json
 wishlist.json
+drop-model.json
+review-*.json
+saves/
+backups/
+.pytest_cache/
