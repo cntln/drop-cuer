@@ -123,7 +123,7 @@ def test_saves_survive_a_restart(server):
 def test_first_run_after_updating_keeps_the_old_file(server):
     server.out.parent.mkdir(parents=True, exist_ok=True)
     server.out.write_text('<?xml version="1.0"?><DJ_PLAYLISTS Version="1.0.0"><COLLECTION Entries="1"><TRACK TrackID="101"><TEMPO Inizio="0.25" Bpm="174.00" Metro="4/4" Battito="1"/><POSITION_MARK Name="Drop 1" Type="0" Start="30" Num="-1"/></TRACK></COLLECTION>'
-                          '<PLAYLISTS><NODE Type="0" Name="ROOT"><NODE Name="Drop Cuer · Before" Type="1" KeyType="0"><TRACK Key="101"/></NODE></NODE></PLAYLISTS></DJ_PLAYLISTS>')
+                          '<PLAYLISTS><NODE Type="0" Name="ROOT"><NODE Name="Drop Cuer · Before" Type="1" KeyType="0"><TRACK Key="101"/></NODE></NODE></PLAYLISTS></DJ_PLAYLISTS>', encoding="utf-8")
     save(server, ["105"], "New")
     assert set(out(server)[1]) == {"Drop Cuer · Before", "Drop Cuer · New"}
     states = lambda: {x["name"]: x["state"] for x in call(server.url, "/api/saves/check", {})["saves"]}
